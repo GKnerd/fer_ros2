@@ -73,13 +73,13 @@ All own C++ code is formatted with clang-format 18 (braces on their own line) si
 
 ## Next
 
-0. Open items of the 2026-11-05 repeat runs (`docs/Platform.md` §8.2 item 10): recovery
+0. Open items of the 2026-11-05 repeat runs (`docs/Platform.md` §8.2 item 9): recovery
    while holding an object;
    place checked before the grasp and `may_touch` per segment as executed; success rules
    (not-seen object, no objects); `planner_id` and workspace bounds in requests.
 1. CI follow-up: add `build-and-test (x86_64)` and `build-and-test (aarch64)` as required
    checks on `jazzy_devel`; watch the first GitHub runs of the mock launch test (the motion
-   server waits 10 s for `move_group`, see `docs/Platform.md` §8.2 item 3); later remove
+   server waits 10 s for `move_group`); later remove
    `description-invariant` and `fer_description.yml`, whose test `build-and-test` also runs,
    and update the CI lines in `CLAUDE.md` and `CONTRIBUTING.md`.
 2. Package versions and changelog (all `package.xml` are at 0.0.0); decide before the next
