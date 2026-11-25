@@ -52,8 +52,8 @@ runs `colcon test` for every package inside the image, one package at a time, on
 
 It runs on pull requests, on pushes to `jazzy_devel` and `main`, by hand, and weekly without
 the layer cache (picks up new Jazzy package releases and refreshes the cache). Only the layers
-from `COPY ros2_ws/src` on are rebuilt when only code changes. Tests run with Cyclone DDS
-defaults: `env/cyclone_dds.xml` is not part of the image. On failure the test results and logs
+from `COPY ros2_ws/src` on are rebuilt when only code changes. Tests run with Fast DDS
+defaults: `env/` is not part of the image. On failure the test results and logs
 are uploaded for 7 days. `.github/workflows/fer_description.yml` (`description-invariant`)
 still runs the description test on its own.
 
@@ -84,8 +84,8 @@ Externals are not part of the repository. `docker/Dockerfile` clones them at pin
 | libfranka | `0.9.2` | `~/deps` | always |
 | `franka_description` | `72baf5b` | `~/deps_ws` | always |
 | `BehaviorTree.ROS2` | `6c6aa07` | `~/deps_ws` | always |
-| `mujoco_vendor` | `26187d6` | `~/deps_ws` | `WITH_MUJOCO=1` |
-| `mujoco_ros2_control` | `375a5db` | `~/deps_ws` | `WITH_MUJOCO=1` |
+| `mujoco_vendor` | `1c46fbb` | `~/deps_ws` | `WITH_MUJOCO=1` |
+| `mujoco_ros2_control` | `6838a7f` | `~/deps_ws` | `WITH_MUJOCO=1` |
 
 Dependencies point one way: every server depends on `fer_interfaces` and standard messages
 only; `fer_moveit` additionally on MoveIt and `franka_description`; `fer_ros2_bringup` sits on
