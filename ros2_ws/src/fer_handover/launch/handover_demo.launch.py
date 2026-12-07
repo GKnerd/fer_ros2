@@ -10,7 +10,7 @@ the release signal.
     ros2 launch fer_handover handover_demo.launch.py bringup:=light scenario:=C9_side_then_curve \
         variant:=v2
 
-Demo defaults (decided 3 Dec, after the campaign): retreat_reference person (no false stops when
+Demo defaults (the best setup in the campaign): retreat_reference person (no false stops when
 the hand crosses in front of the robot) and follow_ahead_band 0.03 (Follow copies the hand's
 velocity only while the gripper is behind the hand: no sideways overshoot). Both differ from the
 package defaults (base, 0 = off), which stay as they were; retreat_reference:=base

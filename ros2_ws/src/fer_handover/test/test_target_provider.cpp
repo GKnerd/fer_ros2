@@ -531,7 +531,7 @@ TEST(TargetProviderV2, SmoothingBoundsAJumpButNotTheHandsMotion)
 
 TEST(TargetProviderV2, NearTheHandOnlyThePredictedEndRemainsWithTheNearOption)
 {
-  // Gripper 5 cm from the goal point (weight 0 by decision D) during a reach: v1-style blending
+  // Gripper 5 cm from the goal point (blend weight 0) during a reach: v1-style blending
   // aims at the hand; with reach_prediction_near the predicted end still counts.
   const auto lead_near = [](bool near_option)
   {

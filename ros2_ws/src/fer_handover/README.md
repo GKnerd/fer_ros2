@@ -1,7 +1,7 @@
 # fer_handover: the handover layer
 
 Handover-specific processing between the tracked hand and the motion backend: a Kalman filter on
-the hand pose (S6), a tracker-fault injector for tests, the handover target (anticipation v1:
+the hand pose, a tracker-fault injector for tests, the handover target (anticipation v1:
 distance blend, stop on retreat; v2 optional), the success detector that sends the release
 signal, and a one-command simulation demo. Later stages (the real tracker bridge) belong here too. `fer_moveit`'s
 Follow stays a generic "move the gripper towards a TF frame" action; everything reaches it
@@ -50,14 +50,14 @@ The estimator publishes only when a new measurement arrives, so a consumer's own
 All rules work on the goal point g = hand + R·`offset` (set `offset` to the Follow goal's offset)
 and d = |g − gripper|.
 
-- **Distance blend** (decision D): target = hand + w·lead, lead = v·`horizon` capped at
+- **Distance blend**: target = hand + w·lead, lead = v·`horizon` capped at
   `max_lead`; the orientation is the hand's, never predicted (Follow's FULL keeps the target
   orientation at goal start as its reference: the prediction's ~1° of noise there stayed in the
   TCP orientation for the whole goal, presenting 1.7° instead of 1.0°). The weight w aims at 1 beyond `far`
   (30 cm: aim where the hand is going), 0 below `near` (15 cm: aim at the hand), linear between;
   once below `near` it stays 0 until d > `far` (hysteresis). w changes at most `blend_rate` per s,
   so the target never jumps.
-- **Stop** (decision B), g inside the workspace box: g moves away (see *Retreat rules*) faster than `retreat_speed` (0.15 m/s)
+- **Stop**, g inside the workspace box: g moves away (see *Retreat rules*) faster than `retreat_speed` (0.15 m/s)
   for `retreat_hold` (0.1 s) — *retreat* — or g predicted `leave_horizon` (0.3 s) ahead is outside
   the workspace box while it moves away faster than `leave_speed` — *leaving*. The target freezes
   so that g lies at gripper + gripper velocity·`freeze_lead`, about where the arm comes to rest:
@@ -94,8 +94,8 @@ overrides the parameter file.
 - **Settled**: the gripper within `max_distance` (10 mm) of the hand's goal point (hand + R·`offset`)
   and the hand moved at most `max_motion` (15 mm) within `hold` (0.3 s), for `hold`. Measured to
   the filtered hand, not to Follow's target (frozen during a withdraw); stillness from positions,
-  not the velocity estimate. Defaults from the recorded runs (handover end analysis).
-- **Release**: the proposal asks for an injectable black-box signal. `release_source: auto` turns
+  not the velocity estimate. Defaults from recorded simulation runs.
+- **Release**: the release comes from an injectable black-box signal. `release_source: auto` turns
   each success into `/handover/release`; `manual` leaves the topic to someone else:
   `ros2 topic pub --once /handover/release std_msgs/msg/Header "{frame_id: manual}"`.
 - **One release per handover** (`ReleaseLatch`): after a release the node re-arms by itself once
@@ -114,19 +114,19 @@ overrides the parameter file.
 - **IMM estimator** (`hand_estimator` `position.model: imm`, `core/kalman` `PositionImm`): two
   models on the same state, constant velocity (the hand moves) and still (velocity 0, a small
   position random walk for a presenting hand's drift), mixed with Markov switching
-  probabilities (`switch_rate`), the standard interacting multiple model cycle (Blom &
-  Bar-Shalom 1988). The combined velocity is the moving model's weighted by its probability, so
+  probabilities (`switch_rate`), the standard interacting multiple model (IMM) cycle.
+  The combined velocity is the moving model's weighted by its probability, so
   at rest it settles to ~0 instead of carrying the constant-velocity filter's ±0.05 m/s of
   noise; `~/motion` publishes the still probability. The gate rejects only what both models find
   an outlier; restart as before.
 - **Reach-end prediction** (`core/reach_predictor`): once the hand is past its peak speed, the
-  displacement since the reach began is fitted with a minimum-jerk movement (Flash & Hogan 1985)
+  displacement since the reach began is fitted with a minimum-jerk movement
   over its duration T and start t0 (coarse grid and two refinements; the reach length in closed
   form). Start, peak and stop are detected from positions over 0.1 s, not from the noisy
   velocity estimate. A prediction counts only past half the fitted reach, with a small residual,
   if the fit reproduces the speed measured now, and if two fits in a row agree within 2 cm;
-  confidence ramps to 1 at 75 % of the reach. Predicting the meeting point from the reach's own
-  kinematics follows Lockwood et al. 2022 and Simmering et al. 2019. Caveat: the simulated hand
+  confidence ramps to 1 at 75 % of the reach.
+  Caveat: the simulated hand
   is itself built from minimum-jerk units, so the sim flatters this part; the campaign therefore
   also uses skewed, corrected, changed, slow, fast, long, lateral and hesitating reaches.
 - **Provider** (`core/target_provider`): look-ahead from the time to reach (`reach_horizon`:

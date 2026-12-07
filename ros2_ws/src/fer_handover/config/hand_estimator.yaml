@@ -51,7 +51,7 @@ handover_target:
     gripper_velocity_time_constant: 0.05  # s, low-pass of the gripper velocity
     # Offset of the goal point in the target frame: the same as the Follow goal's offset.
     offset: [0.0, 0.0, 0.0]        # m
-    # Distance blend (decision D), d = gripper -> goal point: beyond `far` the predicted hand,
+    # Distance blend, d = gripper -> goal point: beyond `far` the predicted hand,
     # below `near` the hand (held until d > far again), linear between; the weight changes at
     # most blend_rate per s.
     horizon: 0.14                  # s, look-ahead of the predicted hand
@@ -59,7 +59,7 @@ handover_target:
     near: 0.15                     # m
     far: 0.30                      # m
     blend_rate: 2.0                # 1/s
-    # Stop (decision B), goal point inside the box: it moves away from the base axis faster than retreat_speed,
+    # Stop, goal point inside the box: it moves away from the base axis faster than retreat_speed,
     # or its prediction leave_horizon ahead is outside the workspace while it moves away faster
     # than leave_speed, for retreat_hold: the target freezes where the gripper comes to rest
     # (gripper + its velocity x freeze_lead), the arm brakes and waits.
@@ -96,7 +96,7 @@ handover_target:
     gate_uncertainty: 0.0          # k of |lead|^2 / (|lead|^2 + k tau^2 tr(Sigma_v)); 0 = off
     use_still_probability: false   # lead x (1 - still probability)
     reach_prediction: false        # predicted end of the reach (minimum-jerk fit) blended in
-    reach_prediction_near: false   # the predicted end also when near (decision D blends only the rest)
+    reach_prediction_near: false   # the predicted end also when near (the distance blend weights only the rest)
     reach:
       speed_window: 0.1            # s, speeds from positions over this window
       onset_speed: 0.15            # m/s
@@ -113,7 +113,7 @@ handover_target:
     clip_margin: 0.01              # m
     target_max_speed: 0.0          # m/s, smoothing of lead changes and jumps (0 = off)
     target_max_acceleration: 0.0   # m/s^2
-    # Stop rules' reference (decision B): base = away from the base axis (v1; a crossing in front
+    # Stop rules' reference: base = away from the base axis (v1; a crossing in front
     # of the robot is mistaken for a retreat past the centre); reach_start = along the robot ->
     # person direction estimated from where the last reach from outside the box began; person =
     # along the fixed person_direction.
@@ -122,8 +122,8 @@ handover_target:
 handover_settled:
   ros__parameters:
     # Success ("settled"): gripper within max_distance of the hand's goal point (hand + offset) and
-    # the hand moved at most max_motion within hold, for hold (recorded runs of 30 Nov, analysis of
-    # 1 Dec: 10 mm / 15 mm / 0.3 s; choose by the sweep, item I7). Measured to the filtered hand,
+    # the hand moved at most max_motion within hold, for hold (from recorded simulation runs:
+    # 10 mm / 15 mm / 0.3 s; tune by a sweep). Measured to the filtered hand,
     # not to Follow's target (frozen during a withdraw).
     reference_frame: base
     gripper_frame: fer_hand_tcp
@@ -133,7 +133,7 @@ handover_settled:
     max_motion: 0.015              # m
     hold: 0.30                     # s
     # auto: settled -> release signal; manual: the release signal comes from outside (the
-    # proposal's injectable black-box signal): ros2 topic pub --once /handover/release
+    # injectable black-box signal): ros2 topic pub --once /handover/release
     # std_msgs/msg/Header "{frame_id: manual}"
     release_source: auto
     release_topic: /handover/release

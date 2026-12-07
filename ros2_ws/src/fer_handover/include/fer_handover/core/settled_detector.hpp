@@ -34,11 +34,11 @@ struct Settled
 /// `max_distance` of the hand's goal point and the hand is still (moved at most `max_motion`
 /// within `hold`), both for `hold` seconds.
 ///
-/// It only reports. The proposal requires release from an injectable black-box signal, so a
+/// It only reports. Release comes from an injectable black-box signal, so a
 /// separate source (auto or manual) turns "settled" into the release signal. Measured to the hand,
 /// not to Follow's own target (which is frozen while the hand withdraws), and stillness from
 /// positions, not the filtered velocity (its noise at rest is ~0.06 m/s). Defaults from the
-/// recorded runs of 30 Nov (analysis of 1 Dec): 10 mm, 15 mm, 0.3 s.
+/// recorded simulation runs: 10 mm, 15 mm, 0.3 s.
 class SettledDetector
 {
 public:

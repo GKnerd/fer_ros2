@@ -123,7 +123,7 @@ TEST(ReachPredictor, StaysCloseWithTrackerNoise)
 
 TEST(ReachPredictor, AReachChangedInFlightConvergesOnTheNewEnd)
 {
-  // Target change: a second unit 0.15 m sideways starts at 0.8 s (superposition, Henis & Flash).
+  // Target change: a second unit 0.15 m sideways starts at 0.8 s (superposition).
   // Until the change shows in the data the prediction points at the old end (nothing can know
   // better); once the second unit is past its peak it points at the new end.
   ReachPredictor rp{ReachSettings()};

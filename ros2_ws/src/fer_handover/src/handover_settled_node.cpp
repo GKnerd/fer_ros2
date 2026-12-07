@@ -7,7 +7,7 @@
 //   <release_topic>    std_msgs/Header  once per success (release_source auto): stamp = the hand
 //                      sample's stamp, frame_id = "auto". With release_source manual nothing is
 //                      published here: the release signal comes from outside (a person, a test
-//                      driver, later a force sensor), as the proposal's injectable black-box signal:
+//                      driver, later a force sensor), as an injectable black-box signal:
 //                      ros2 topic pub --once /handover/release std_msgs/msg/Header "{frame_id: manual}"
 // At most one release per handover: after a release the node re-arms by itself once the gripper is
 // more than rearm_distance from the hand's goal point (core ReleaseLatch), so consecutive handovers

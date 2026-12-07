@@ -79,7 +79,7 @@ TEST(SettledDetector, AMovingHandDoesNotSettleEvenWithTheGripperOnIt)
 
 TEST(SettledDetector, ASlowlyDriftingHandStillSettles)
 {
-  // Presenting drift 2 cm/s (proposal: displaced and drifting hand): 6 mm per 0.3 s.
+  // Presenting drift 2 cm/s (displaced and drifting hand): 6 mm per 0.3 s.
   SettledDetector d(settings());
   bool any = false;
   for (int k = 0; k * DT < 2.0; ++k)

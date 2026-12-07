@@ -9,7 +9,7 @@
 namespace fer_handover
 {
 
-/// \brief What "the hand moves away" means for the stop rules (decision B).
+/// \brief What "the hand moves away" means for the stop rules.
 enum class RetreatReference
 {
   BASE = 0,         ///< away from the robot's base axis (v1)
@@ -23,13 +23,13 @@ enum class RetreatReference
 /// reference (base) frame, whose z axis is the robot's base axis.
 struct TargetSettings
 {
-  // Distance blend (decision D): d = distance gripper -> goal point (hand + offset).
+  // Distance blend: d = distance gripper -> goal point (hand + offset).
   double horizon{0.14};    ///< s, look-ahead of the predicted hand (constant velocity)
   double max_lead{0.10};   ///< m, cap of the predicted hand's lead over the hand
   double near{0.15};       ///< m, below: aim at the hand (no lead); latched until `far`
   double far{0.30};        ///< m, above: aim at the predicted hand; between: linear blend
   double blend_rate{2.0};  ///< 1/s, how fast the blend weight may change
-  // Stop on retreat (decision B), on the goal point.
+  // Stop on retreat, on the goal point.
   double retreat_speed{0.15};  ///< m/s, moving away from the base axis faster than this ...
   double retreat_hold{0.10};   ///< s, ... for this long: retreat
   double leave_horizon{0.30};  ///< s, the goal point predicted this far ahead is outside ...
@@ -75,7 +75,7 @@ struct TargetSettings
   bool use_still_probability{false};
   /// Predict where the reach ends (ReachPredictor) and blend it in by its confidence.
   bool reach_prediction{false};
-  /// The predicted end is not weighted by the distance blend (decision D weights only the
+  /// The predicted end is not weighted by the distance blend (the blend weights only the
   /// constant-velocity part): the arm aims at the predicted stop also when it is near the hand.
   bool reach_prediction_near{false};
   ReachSettings reach{};

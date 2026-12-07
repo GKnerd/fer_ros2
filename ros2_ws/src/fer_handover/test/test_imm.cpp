@@ -90,7 +90,7 @@ TEST(PositionImm, MovingHandIsTrackedAsMoving)
       Eigen::Vector3d(0.8, 0.0, 0.3) + v * t + Eigen::Vector3d(noise(rng), noise(rng), noise(rng)));
   }
   EXPECT_LT(imm.still_probability(), 0.1);
-  EXPECT_LT((imm.velocity() - v).norm(), 0.1);  // CV filter's moving error ~0.08 m/s (30 Nov)
+  EXPECT_LT((imm.velocity() - v).norm(), 0.1);  // CV filter's moving error ~0.08 m/s
 }
 
 TEST(PositionImm, SwitchesQuicklyAtTheStartAndEndOfAReach)

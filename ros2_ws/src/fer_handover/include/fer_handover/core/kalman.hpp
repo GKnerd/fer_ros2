@@ -102,7 +102,7 @@ struct ImmSettings
 /// \brief Interacting multiple model filter on a 3-D position with two models: constant velocity
 /// (the hand moves) and still (the hand rests: velocity 0, small position random walk).
 ///
-/// Standard IMM cycle per measurement (Blom & Bar-Shalom 1988): mix the model states with the
+/// Standard IMM cycle per measurement: mix the model states with the
 /// Markov switching probabilities, predict and update each model, weight the models by the
 /// likelihood of the measurement, combine. The combined velocity is the moving model's weighted by
 /// its probability, so the estimate settles to 0 at rest instead of carrying the constant-velocity

@@ -1,5 +1,5 @@
 # Anticipation v2 overlay (load after hand_estimator.yaml): IMM estimator and the v2 options of
-# handover_target, as tested in the 3 Dec campaign (wp2_runs/2026-12-03_v2/RESULTS.md).
+# handover_target, as tested in the simulation campaign.
 hand_estimator:
   ros__parameters:
     position:

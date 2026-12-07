@@ -48,10 +48,9 @@ struct ReachPrediction
 /// direction (start of the reach -> current position) is fitted with s(t) = D (m(tau) - m(tau_c)),
 /// m(tau) = 10 tau^3 - 15 tau^4 + 6 tau^5, tau = (t - t0) / T, by a grid over the duration T and
 /// the movement start t0 (the onset threshold is crossed after the movement began), with D in
-/// closed form. Minimum-jerk reaches are the classic model of point-to-point hand movement (Flash
-/// & Hogan 1985); handover reaches are close to it (Patwardhan et al. 2026), though not exactly
-/// (Chan et al. 2021). Predicting the meeting point from the reach's own kinematics is what
-/// Lockwood et al. 2022 and Simmering et al. 2019 do for handovers. The prediction counts only
+/// closed form. Minimum-jerk reaches are the classic model of point-to-point hand movement;
+/// handover reaches are close to it, though not exactly.
+/// The prediction counts only
 /// past `min_progress` of the fitted reach, with a confidence ramp to `full_progress`, and only
 /// with a small residual (a reach changed in flight fits badly and is not predicted), only if the
 /// fitted movement reproduces the speed measured now, and only if two fits in a row agree on the

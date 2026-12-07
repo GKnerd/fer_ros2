@@ -1,4 +1,4 @@
-// hand_estimator: Kalman filter on the tracked hand pose (S6).
+// hand_estimator: Kalman filter on the tracked hand pose.
 //
 // Reads TF <reference_frame> -> <input_frame> (the hand, raw), filters position and orientation
 // (core/kalman) and publishes, stamped with the measurement's own stamp:
