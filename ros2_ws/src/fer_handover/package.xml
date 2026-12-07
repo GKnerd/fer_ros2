@@ -4,9 +4,11 @@
   <name>fer_handover</name>
   <version>0.1.0</version>
   <description>
-    Handover layer of the adaptive robot-to-human handover skill: a Kalman filter on the tracked
-    hand pose (position and orientation, outlier gate, prediction) publishing the filtered and
-    the predicted hand as TF, and a tracker-fault injector for tests.
+    Handover layer of the adaptive robot-to-human handover skill: the hand estimator (Kalman or
+    IMM filter on the tracked hand pose, outlier gate, prediction; filtered and predicted hand as
+    TF), the handover target for Follow (blend of current and predicted hand by distance, retreat
+    stop, reach-end prediction), the success detector that sends the release signal, a
+    tracker-fault injector for tests, and the simulation demo.
   </description>
   <maintainer email="47330917+jactoms@users.noreply.github.com">Tom Jacob</maintainer>
   <license>Apache-2.0</license>

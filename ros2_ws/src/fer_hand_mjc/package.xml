@@ -2,9 +2,13 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>fer_hand_mjc</name>
-  <version>0.0.0</version>
-  <description>The MuJoCo simulation of a scripted human hand (a sphere); publishes its position and TF on ROS 2 and shows it in MuJoCo and RViz.</description>
-  <maintainer email="jacobtom99rp@gmail.com">Tom Jacob</maintainer>
+  <version>0.1.0</version>
+  <description>
+    Simulated human hand for the handover: a kinematic palm block in MuJoCo, moved by scripted
+    scenarios (reach, present, drift, withdraw, ...). Publishes its pose as TF, its position,
+    twist and scenario events on ROS 2, and shows it in MuJoCo and RViz.
+  </description>
+  <maintainer email="47330917+jactoms@users.noreply.github.com">Tom Jacob</maintainer>
   <license>Apache-2.0</license>
 
   <!-- MuJoCo Python bindings: pip mujoco==3.4.0, installed by docker/Dockerfile (no rosdep key). -->

@@ -7,7 +7,7 @@ package_name = 'fer_hand_mjc'
 
 setup(
     name=package_name,
-    version='0.0.0',
+    version='0.1.0',
     packages=find_packages(exclude=['test']),
     data_files=[
         ('share/ament_index/resource_index/packages',
@@ -22,9 +22,9 @@ setup(
     install_requires=['setuptools'],
     zip_safe=True,
     maintainer='Tom Jacob',
-    maintainer_email='jacobtom99rp@gmail.com',
-    description='Standalone MuJoCo hand; scripted or literature-based scenario motion, '
-                'published on ROS 2.',
+    maintainer_email='47330917+jactoms@users.noreply.github.com',
+    description='Simulated human hand (kinematic palm block in MuJoCo) moved by scripted '
+                'scenarios, published on ROS 2.',
     license='Apache-2.0',
     extras_require={
         'test': [
