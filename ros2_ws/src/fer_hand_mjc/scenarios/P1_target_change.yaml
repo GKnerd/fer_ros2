@@ -3,7 +3,7 @@
 # handover data (<= 1 m/s); a worst case, report it as such.
 name: P1_target_change
 class: P
-purpose: worst case for the meeting point of (c); switch time, tracking error
+purpose: worst case for the meeting point of the adaptive variant; switch time, tracking error
 region: default
 rest: {region: rest}
 phases:

@@ -30,7 +30,7 @@ phases:
         - {uniform: [-0.2, 0.2]}                  #   wrist flexion/extension +-11 deg (about
                                                   #   40 deg each way suffice for most tasks),
         - {uniform: [-0.3, 0.3]}                  #   whole hand about the vertical +-17 deg
-                                                  # (replace by data, S10)
+                                                  # (replace by measured data)
   - present:
       duration: 3.0
       drift_speed: {uniform: [0.01, 0.03]}        # B7, as N2

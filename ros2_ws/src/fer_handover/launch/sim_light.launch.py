@@ -17,7 +17,7 @@ the package controller files); the controllers keep 1000 Hz. /joint_states and
 robot_state_publisher's /tf then come at this rate, which every /tf listener has to decode.
 Servo and the motion server read /joint_states, so their arm state can be up to 1/rate old.
 
-Measured on a 12-thread laptop ( robot + hand estimator idle): the sim stack took 8.4 cores
+Measured on a 12-thread laptop (robot + hand estimator idle): the sim stack took 8.4 cores
 with fer_manipulation.launch.py and 3.8 with these settings.
 Each difference from fer_manipulation.launch.py is logged as a NON-DEFAULT warning at start.
 

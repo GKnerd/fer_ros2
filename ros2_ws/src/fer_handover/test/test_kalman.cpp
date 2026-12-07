@@ -85,9 +85,9 @@ TEST(PositionKalman, FindsAConstantVelocityThroughNoise)
   EXPECT_LT((f.velocity() - v).norm(), 0.05);  // m/s, absolute
 }
 
-TEST(PositionKalman, VelocityBeatsTodaysFiniteDifferenceOnAReach)
+TEST(PositionKalman, VelocityBeatsFollowsFiniteDifferenceOnAReach)
 {
-  // A 0.4 m minimum-jerk reach in 0.9 s with 1 mm noise (q 0.3, tuned on the scenario library). Today's estimate (Follow): finite
+  // A 0.4 m minimum-jerk reach in 0.9 s with 1 mm noise (q 0.3, tuned on the scenario library). Follow's own estimate: finite
   // difference of consecutive samples through a 0.05 s first-order low-pass.
   PositionKalman f(settings(0.3, 0.001));
   std::mt19937 rng(2);
