@@ -188,6 +188,13 @@ behaviour back. `workspace` and `follow_ahead_band` go into a temporary copy of 
 motion server parameters; an explicit `motion_server_params_file` is used unchanged. The launch
 logs the active configuration (`handover demo: …`).
 
+**`handover_demo_sim_dynamics.launch.py`**: the same demo with the robot dynamics of the
+simulation campaign, every argument forwarded. It sets `FER_SIM_DAMPING=0` and
+`FER_SIM_FRICTION=0.27,0.44,0.32,0.64,0.42,0.15,0.28` (MuJoCo joint damping off, friction loss
+identified for the FER; see `fer_ros2_bringup`) before the robot description is built, and logs
+this as a `NON-DEFAULT` warning. `sim_damping` and `sim_friction` change the values (one or 7).
+`handover_demo.launch.py` alone keeps upstream's `dynamics.yaml`.
+
 **`sim_light.launch.py`** (`bringup:=light`): the platform bringup without grasp planner, gripper
 server and mock perception, and `joint_state_broadcaster` at `joint_state_rate` (200 Hz; the
 controllers stay at 1000 Hz). Each difference is logged as a `NON-DEFAULT` warning; the platform's
