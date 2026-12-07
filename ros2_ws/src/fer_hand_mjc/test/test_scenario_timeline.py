@@ -12,7 +12,7 @@ NEW = np.array([0.50, -0.05, 0.35])
 
 
 def _double_step(t_change=0.3):
-    """Flash & Henis superposition: reach to OLD, then a second unit OLD -> NEW added on top."""
+    """Superposition: reach to OLD, then a second unit OLD -> NEW added on top."""
     tl = Timeline(REST)
     tl.add(reach(0.0, 0.8, REST, OLD))
     tl.add(reach(t_change, 0.6, OLD, NEW, label='target change'))

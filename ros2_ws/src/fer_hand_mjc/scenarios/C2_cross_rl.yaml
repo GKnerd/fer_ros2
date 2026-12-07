@@ -1,4 +1,4 @@
-# C2_cross_rl (campaign scenario, 3 Dec): the hand comes in, then crosses in front of the robot from
+# C2_cross_rl (campaign scenario): the hand comes in, then crosses in front of the robot from
 # (0.45, 0.25) to (0.45, -0.25) in 1.0 s, presents, and withdraws to the body. The crossing must not stop
 # the robot (v1's base-axis rule mistakes it for a retreat past the centre); the withdraw must.
 name: C2_cross_rl

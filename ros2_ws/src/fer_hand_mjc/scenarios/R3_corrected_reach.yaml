@@ -1,5 +1,5 @@
 # R3 (campaign scenario): a reach that lands off (end-point sd = 0.05 s x peak speed, about 4 cm) and
-# is corrected by a second sub-movement (Meyer et al. 1988; Lee et al. 1997): the predicted end
+# is corrected by a second sub-movement: the predicted end
 # must follow the correction.
 name: R3_corrected_reach
 class: N

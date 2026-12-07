@@ -2,7 +2,7 @@
 Recorded hand trajectories as a motion source, with time scaling.
 
 File format `fer_hand_replay v1` (CSV, fixed now so that recordings and public datasets are
-converted to it once, S5/S10):
+converted to it once):
 
   # fer_hand_replay v1
   # frame: world            (the hand's world frame = robot base)

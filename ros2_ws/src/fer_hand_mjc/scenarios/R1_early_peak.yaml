@@ -1,4 +1,4 @@
-# R1 (campaign scenario): a slow reach whose speed peaks early (Nagasaki 1989: slower movements peak
+# R1 (campaign scenario): a slow reach whose speed peaks early (slower movements peak
 # before the middle). The reach-end fit assumes a symmetric minimum-jerk profile: is it robust?
 name: R1_early_peak
 class: N

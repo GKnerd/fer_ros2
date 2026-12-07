@@ -29,7 +29,7 @@ sampling.py; rotations are rotation vectors, axis * angle in the world frame, se
                                             longer than the reach)
 The hand starts at the rest orientation (the world frame's). It stands for the forearm in its
 neutral (mid) rotation, so turns about x are pronation/supination from neutral, where the
-functional range is about +-50 deg (Morrey et al. 1981); the block's flat side up is a visual
+functional range is about +-50 deg; the block's flat side up is a visual
 convention, not a palm facing up. Turns about z are the whole hand turning about the vertical
 (during a reach mostly from the shoulder and elbow), not wrist deviation. Scenarios without a
 turn draw the same values with the same seed as before the orientation existed.
@@ -57,9 +57,8 @@ import yaml
 CLASSES = ('N', 'P', 'S')
 MAX_ATTEMPTS = 200
 # Peak speed of the withdraw's turn back to the rest orientation, rad/s: everyday forearm rotation
-# peaks at about 3.2 rad/s (arXiv 2408.14361, abstract); 2.5 keeps the turn back at an ordinary
-# pace. Undoing a large turn within a fast withdraw reached 4.3 rad/s before (literature check
-# 30 Nov).
+# peaks at about 3.2 rad/s; 2.5 keeps the turn back at an ordinary
+# pace. Without this limit, undoing a large turn within a fast withdraw reached 4.3 rad/s.
 WITHDRAW_TURN_SPEED = 2.5
 DRIFT_RADIUS = 0.05  # m; engineering choice: drift stays near the presentation point
 # rad (~9 deg); engineering choice: orientation drift stays near the presented orientation

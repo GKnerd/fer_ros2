@@ -1,4 +1,4 @@
-# H4 (campaign scenario, 3 Dec): a crossing at height (gripper goal z 0.54, y +-0.28) inside the wide
+# H4 (campaign scenario): a crossing at height (gripper goal z 0.54, y +-0.28) inside the wide
 # workspace, then a withdraw.
 name: H4_high_cross
 class: N

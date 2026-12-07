@@ -1,7 +1,7 @@
-# S1: 10 cm step jump while presenting (WP2 deliverable). Not physical: stress class only.
+# S1: 10 cm step jump while presenting. Not physical: stress class only.
 name: S1_jump
 class: S
-purpose: reaction time to a target step, limits (WP2 jump test, S2/S4)
+purpose: reaction time to a target step, limits (jump test)
 region: default
 rest: {region: rest}
 phases:

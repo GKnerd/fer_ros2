@@ -10,7 +10,7 @@ phases:
       to: {region: transfer}
       duration: {choice: [1.4, 0.9, 0.5]}         # B1, swept levels: peak ~0.5 / 0.8 / 1.4 m/s
                                                   # for a 0.39 m reach (measured up to 1.8 m/s).
-                                                  # Kupcsik 2018 tested 0.1-1 m/s: the 0.5 s level
+                                                  # Handover studies tested 0.1-1 m/s: the 0.5 s level
                                                   # is a speed-limit level (testing to the
                                                   # maximum), not typical human behaviour
       peak_at: {uniform: [0.40, 0.50]}            # B2, literature

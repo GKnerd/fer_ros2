@@ -1,4 +1,4 @@
-# H2_wide (campaign scenario, 3 Dec): a hand far to the side (y 0.33; beyond the current box +-0.30), inside the wide workspace
+# H2_wide (campaign scenario): a hand far to the side (y 0.33; beyond the current box +-0.30), inside the wide workspace
 # (box + reach limit). With the current workspace Follow holds (goal outside).
 name: H2_wide
 class: N

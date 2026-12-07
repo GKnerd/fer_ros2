@@ -4,14 +4,14 @@ Minimum-jerk units: the one building block of the simulated hand's motion.
 A unit moves the hand by a displacement D, starting at time `start` and lasting `duration` T.
 With tau = (t - start) / T clamped to [0, 1], the hand moves by D * f(tau):
 
-  minjerk:  f = s(w(tau)),  s(u) = 10u^3 - 15u^4 + 6u^5          (Flash & Hogan 1985)
+  minjerk:  f = s(w(tau)),  s(u) = 10u^3 - 15u^4 + 6u^5
             w(tau) = tau + warp * tau * (1 - tau), |warp| < 1     (shifts the speed peak)
   bump:     f = 64 tau^3 (1 - tau)^3                              (out and back; peak 1 at 1/2)
   jump:     duration 0, a step at `start`; not physical, stress scenarios only
 
 Every minjerk and bump unit starts and ends at rest (velocity and acceleration 0) and has bounded
-jerk, so any sum of them is smooth (superposition: Flash & Henis 1991; overlapping
-sub-movements: Lee et al. 1997). Position, velocity, acceleration and jerk are analytic.
+jerk, so any sum of them is smooth (superposition, overlapping sub-movements).
+Position, velocity, acceleration and jerk are analytic.
 
 A unit can also turn the hand: by the rotation vector R * f(tau) (R = axis * angle, rad, world
 frame), with the same shape, so a turn of the forearm during a reach is the same unit as the

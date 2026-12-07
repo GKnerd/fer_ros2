@@ -1,4 +1,4 @@
-"""Wide workspace region (3 Dec option): larger Follow box cut by a reach limit."""
+"""Wide workspace region (option): larger Follow box cut by a reach limit."""
 from fer_hand_mjc.scenario.loader import load_regions
 from fer_hand_mjc.scenario.region import Region
 import numpy as np

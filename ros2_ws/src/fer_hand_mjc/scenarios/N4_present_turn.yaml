@@ -1,15 +1,15 @@
 # N4: reach and present while the hand turns (orientation following, Follow HOLD vs FULL).
-# Labels per value: literature | data | swept (no data yet; see HAND_SCENARIO_DESIGN.md).
+# Labels per value: literature | data | swept (no data yet).
 # Rotations are rotation vectors (rad) in the world frame = robot base; the receiver faces the
 # robot from +x, so x is about the forearm (pronation/supination), y about the wrist's
 # flexion/extension axis, z the whole hand about the vertical (during a reach mostly from the
 # shoulder and elbow, not wrist deviation). Reference posture: the rest orientation stands for
 # the forearm in its neutral (mid) rotation, so x turns are measured from neutral, where the
-# functional range is about +-50 deg (Morrey et al. 1981); the block's flat side up is a visual
+# functional range is about +-50 deg; the block's flat side up is a visual
 # convention, not a palm facing up. The turns add up (reach + deliberate turn + drift): the region
 # check (regions.yaml max_turn: x 50 deg, y 40 deg, z 30 deg; max_angular_speed 3.5 rad/s) redraws
 # any draw beyond that. Turns use the minimum-jerk shape: an approximation for rotations (its
-# evidence is for position; wrist rotations are less smooth, Salmond et al. 2017).
+# evidence is for position; wrist rotations are less smooth).
 # Position values are those of N2, so the position part is comparable.
 name: N4_present_turn
 class: N
@@ -25,10 +25,10 @@ phases:
       scatter: 0.01                               # B5, as N1
       correct: true                               # B4, as N1
       turn:                                       # timing literature: the hand turns during the
-                                                  # reach (Desmurget et al. 1996); amounts swept:
+                                                  # reach; amounts swept:
         - {uniform: [-0.6, 0.6]}                  #   forearm up to +-34 deg,
-        - {uniform: [-0.2, 0.2]}                  #   wrist flexion/extension +-11 deg (Ryu 1991:
-                                                  #   ~40 deg each way suffice for most tasks),
+        - {uniform: [-0.2, 0.2]}                  #   wrist flexion/extension +-11 deg (about
+                                                  #   40 deg each way suffice for most tasks),
         - {uniform: [-0.3, 0.3]}                  #   whole hand about the vertical +-17 deg
                                                   # (replace by data, S10)
   - present:

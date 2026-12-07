@@ -208,9 +208,9 @@ def test_sine_motion_turns_in_phase_with_its_position():
 
 @pytest.mark.parametrize('seed', range(40))
 def test_n4_stays_within_the_functional_range(seed):
-    # Literature check 30 Nov: the N4 turns added up to 91 deg about the forearm and turned at up
-    # to 4.3 rad/s. The region check now bounds them: forearm +-50 deg (Morrey 1981), wrist
-    # +-40 deg (Ryu 1991), vertical +-30 deg, turning speed 3.5 rad/s.
+    # Before the region bounds the N4 turns added up to 91 deg about the forearm and turned at up
+    # to 4.3 rad/s. The region check now bounds them: forearm +-50 deg, wrist
+    # +-40 deg, vertical +-30 deg, turning speed 3.5 rad/s.
     src = resolve('N4_present_turn', seed).source()
     for t in np.arange(0.0, src.end_time + 0.01, 0.005):
         s = src.sample(t)

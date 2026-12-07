@@ -1,19 +1,19 @@
 """
-Building blocks of a hand scenario (HAND_SCENARIO_DESIGN.md, section 3).
+Building blocks of a hand scenario.
 
 Each adds units to a timeline.
 
 B1 reach + B2 skew      add_reach (peak_at = fraction of the duration at peak speed)
-B3 target change        add_target_change (second unit on top of the first: Flash & Henis 1991)
+B3 target change        add_target_change (second unit on top of the first: superposition)
 B4 correction + B5      scatter_error + add_reach(correct=True): the reach aims off by a speed-
-   scatter              dependent error (Harris & Wolpert 1998), a corrective unit removes it
-                        (Meyer et al. 1988), overlapping as in Lee et al. 1997
+   scatter              dependent error, a corrective unit removes it
+                        (overlapping the main unit)
 B7 drift                add_drift: chain of small overlapping units (turn=True: of the
                         orientation)
 O  turn                 add_reach(rotation=...): the hand turns during the reach (transport and
-                        hand orientation are coupled: Desmurget et al. 1996); add_turn: a turn
+                        hand orientation are coupled); add_turn: a turn
                         while presenting (same minimum-jerk unit, rotation only; an
-                        approximation for rotations, Salmond et al. 2017)
+                        approximation for rotations)
 S  jump                 add_jump: non-physical step (stress scenarios only), of the position
                         and/or the orientation
 """
@@ -26,11 +26,11 @@ from fer_hand_mjc.scenario.timeline import Timeline
 from fer_hand_mjc.scenario.units import Unit, warp_for_peak
 import numpy as np
 
-# Lee et al. 1997 (full text, Table 1 and Discussion; 6 subjects, 2862 sub-movements): "the onset
-# of a submovement preceded the offset of the preceding submovement by 0.25 s" (inter-submovement
+# Measured human sub-movements: the onset
+# of a submovement precedes the offset of the preceding one by about 0.25 s (inter-submovement
 # interval -0.252 +- 0.168 s); sub-movement frequency 2.49 +- 0.60 Hz; duration 0.561 +- 0.205 s.
 # CORRECTION_DURATION = 0.65 s lies within one SD of the measured 0.56 s and is kept, so every
-# scenario draws the same motion as before. Lee measured the interception of slowly moving
+# scenario draws the same motion as before. The data are from intercepting of slowly moving
 # targets: using it for the end correction of a static reach is an analogy.
 CORRECTION_LEAD = 0.25
 CORRECTION_DURATION = 0.4 + CORRECTION_LEAD
@@ -124,7 +124,7 @@ def add_turn(tl: Timeline, start: float, rotation: Sequence[float], duration: fl
     Minimum-jerk turn of the hand by rotation (rad, world frame), the position kept.
 
     The minimum-jerk shape is an approximation for rotations: its evidence is for hand position
-    (Flash & Hogan 1985); wrist rotations are measurably less smooth (Salmond et al. 2017).
+    (not orientation); wrist rotations are measurably less smooth.
     """
     warp = 0.0 if abs(peak_at - 0.5) < 1e-12 else warp_for_peak(peak_at)
     return tl.add(Unit(start, duration, np.zeros(3), warp=warp, label=label,

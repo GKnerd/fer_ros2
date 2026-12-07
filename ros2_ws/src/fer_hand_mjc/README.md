@@ -33,7 +33,7 @@ flat side up is a visual convention, not a palm facing up.
 | TF `world → hand` | tf | The hand pose: position and orientation |
 | TF `base → world` | tf_static | From the launch file (`parent_frame`, identity): links the hand to the robot's TF tree, so `/motion/follow` and the robot RViz see `hand`. On the real robot the tracker's calibrated camera pose takes this place |
 | `/hand_mjc/target` | `geometry_msgs/PointStamped` (sub) | Moves the hand there; overrides `motion` from then on |
-| `/hand_mjc/start` | `std_msgs/Empty` (sub, scenario mode) | t = 0 of the scenario (with `autostart: false`); every start restarts it. The WP5 driver sends it together with the robot goal |
+| `/hand_mjc/start` | `std_msgs/Empty` (sub, scenario mode) | t = 0 of the scenario (with `autostart: false`); every start restarts it. A test driver sends it together with the robot goal |
 | `/hand_mjc/twist` | `geometry_msgs/TwistStamped` (pub, scenario mode) | True hand velocity and angular velocity (world frame, analytic), for analysis only (ground truth for the Kalman filter); the robot side never reads it |
 | `/hand_mjc/event` | `std_msgs/String` (pub, scenario mode) | JSON per scenario event (start, reach, target_change, present, jump, withdraw, end) with `t`, `scenario_time`, `stamp`, `sim_time` |
 | `/hand_mjc/scenario` | `std_msgs/String` (pub, transient local, scenario mode) | The resolved scenario as JSON (every drawn value and unit): recorded in every bag, rebuildable offline |
@@ -65,9 +65,9 @@ All parameters are in `config/hand_mjc.yaml`.
 
 ## Hand scenarios (`motion: scenario`)
 
-Design and literature: `HAND_SCENARIO_DESIGN.md` in the thesis notes. The hand position is the
-rest point plus a sum of minimum-jerk units (Flash & Hogan 1985; superposition: Flash & Henis
-1991; overlapping sub-movements: Lee et al. 1997), evaluated analytically at the scenario time:
+The hand position is the
+rest point plus a sum of minimum-jerk units (superposed; sub-movements may overlap),
+evaluated analytically at the scenario time:
 smooth by construction, the same at any step rate, and the same for the same seed.
 
 | File | Class | What the hand does |
@@ -76,7 +76,7 @@ smooth by construction, the same at any step rate, and the same for the same see
 | `scenarios/N2_present_drift.yaml` | N | as N1, presenting 10 s with a slow drift (1–3 cm/s) within 5 cm |
 | `scenarios/N3_speed_levels.yaml` | N | as N1 at three reach durations 1.4 / 0.9 / 0.5 s; report per level |
 | `scenarios/P1_target_change.yaml` | P (perturbed) | the target moves 5–20 cm 10–300 ms after the reach starts (double-step), added on top of the running reach |
-| `scenarios/N4_present_turn.yaml` | N | as N2 (position), and the hand turns: during the reach (forearm ±34°, wrist ±11°, vertical ±17°), slow orientation drift while presenting, a deliberate forearm turn of 29° or 46° in 0.6–1.0 s, back to the rest orientation on withdraw at ≤ 2.5 rad/s (amounts *swept*, turning during the reach *literature*: Desmurget 1996). The sum is bounded by the region check (forearm ±50°, Morrey 1981). For Follow HOLD vs FULL |
+| `scenarios/N4_present_turn.yaml` | N | as N2 (position), and the hand turns: during the reach (forearm ±34°, wrist ±11°, vertical ±17°), slow orientation drift while presenting, a deliberate forearm turn of 29° or 46° in 0.6–1.0 s, back to the rest orientation on withdraw at ≤ 2.5 rad/s (amounts *swept*, turning during the reach *literature*). The sum is bounded by the region check (forearm ±50°). For Follow HOLD vs FULL |
 | `scenarios/S1_jump.yaml` | S (stress, not physical) | presents, then a 10 cm step jump, presents again |
 | `scenarios/S2_turn_jump.yaml` | S | presents, then a 30° step of the orientation about the vertical, then one about the forearm axis; the orientation counterpart of S1 |
 | `scenarios/C1_cross_lr.yaml` … `C9_side_then_curve.yaml` | campaign | the hand crosses in front of the robot after presenting: left → right, right → left, through and out of the box (C3), turning back halfway (C4), curved (C5), far (C6), near (C7), fast (C8); C9 goes to one side and curves round in front. For the retreat rules (a crossing must not stop the robot) |
@@ -98,7 +98,7 @@ rotation vector (axis × angle, rad, world frame) with the unit's own minimum-je
 the rest orientation, at a peak of at most 2.5 rad/s (a large turn back then takes longer than
 the withdraw's reach). The turns are composed in the order of their start, each about its fixed
 world axis, so every turn is exactly its angle. The minimum-jerk shape is an approximation for
-rotations (its evidence is for position; Salmond et al. 2017). Scenarios without a turn draw the same values
+rotations (its evidence is for position; wrist rotations are less smooth). Scenarios without a turn draw the same values
 with the same seed as before.
 
 ```bash
