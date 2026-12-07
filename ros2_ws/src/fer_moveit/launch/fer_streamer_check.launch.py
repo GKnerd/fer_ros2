@@ -1,5 +1,5 @@
 """
-Check of the Cartesian streamer (WP2 step 2): moves the TCP a short distance along one axis.
+Check of the Cartesian streamer: moves the TCP a short distance along one axis.
 
 Needs the MuJoCo stack with effort_trajectory_controller active; the motion server must not
 run at the same time (both would command the arm).

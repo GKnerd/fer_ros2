@@ -71,7 +71,7 @@ endif()
 add_executable(fer_moveit_motion_server src/main.cpp)
 target_link_libraries(fer_moveit_motion_server motion_server)
 
-# WP2 check of the Cartesian streamer; started by launch/fer_streamer_check.launch.py.
+# Check of the Cartesian streamer; started by launch/fer_streamer_check.launch.py.
 add_executable(fer_moveit_streamer_check src/streamer_check.cpp)
 target_link_libraries(fer_moveit_streamer_check motion_server)
 

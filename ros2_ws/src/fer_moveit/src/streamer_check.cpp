@@ -1,4 +1,4 @@
-// Check of the Cartesian streamer (WP2 step 2): the TCP moves `distance` along `axis` of the
+// Check of the Cartesian streamer: the TCP moves `distance` along `axis` of the
 // base frame at `speed`, then the stream halts. Passes if the TCP covers 80-120 % of the
 // distance and drifts less than 1 cm on the other axes. Start with fer_streamer_check.launch.py.
 

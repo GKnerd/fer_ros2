@@ -287,7 +287,7 @@ posture, and the loop reacts ~0.12 s late). Chosen in MuJoCo so that a hand stop
 move is overshot by ≤ 20 mm / 3°: weaker values leave overshoot (`conservative` with 1.5 / 6:
 29.5 mm / 10.5°), stronger ones only add lag.
 
-MuJoCo, 10 cm target jumps (20 per run, 22 Nov, with the old 0.25 m/s caps): `conservative` t90 0.8 s, torque rate per
+MuJoCo, 10 cm target jumps (20 per run, with 0.25 m/s TCP caps): `conservative` t90 0.8 s, torque rate per
 jump median ~250 Nm/s (max 770), 0/20 jumps over 1000 Nm/s; `off` t90 0.73 s, median ~2300
 Nm/s, 18–19/20 over. Sine hand: median tracking error 6 mm.
 
@@ -337,8 +337,8 @@ Follow (`/motion/follow`):
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `follow_gain`, `follow_max_speed` | 2.0 1/s, 0 | TCP velocity = feedforward + gain × error; optional TCP speed cap in m/s, 0 = no cap (was 0.25 until 29 Nov) |
-| `follow_rotation_gain`, `follow_max_rotation_speed` | 2.0 1/s, 0 | the same for the orientation (towards the goal orientation of `orientation_mode`); cap in rad/s, 0 = no cap (was 0.5) |
+| `follow_gain`, `follow_max_speed` | 2.0 1/s, 0 | TCP velocity = feedforward + gain × error; optional TCP speed cap in m/s, 0 = no cap |
+| `follow_rotation_gain`, `follow_max_rotation_speed` | 2.0 1/s, 0 | the same for the orientation (towards the goal orientation of `orientation_mode`); cap in rad/s, 0 = no cap |
 | `follow_approach_acceleration` | −1 | brake-aware approach: correction ≤ √(2a·d). < 0 = the active profile's `approach_acceleration`; 0 = off (plain proportional); > 0 = this value for every profile |
 | `follow_stop_acceleration`, `follow_stop_rotation_acceleration`, `follow_stop_delay` | −1, −1, 0.12 s | stop-safe: the whole command towards the goal (feed-forward included) ≤ the speed from which the TCP can still stop before the goal's current pose, v·delay + v²/(2a) ≤ distance (angle about the error axis). < 0 = the active profile's `stop_acceleration` / `stop_rotation_acceleration` (conservative 0.5 m/s² / 2 rad/s², max_sim90 1.5 / 6); 0 = off; > 0 = this value for every profile. Removes the overshoot when a fast hand stops (L1 20 cm slide: max_sim90 65 → 1 mm, conservative 114 → 0 mm; N4 46° turn: 11.6 → 1.3°). Costs lag while the hand keeps moving (sine 0.3 m/s: 19 → 36 mm); arrival after a reach unchanged |
 | `follow_velocity_time_constant` | 0.05 s | low-pass of the target velocity estimate |

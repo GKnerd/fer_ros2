@@ -32,7 +32,7 @@ struct FollowGains
   /// m, 0 = off. Feed-forward only for a goal the TCP is behind (feedforward_weight()): with
   /// the TCP ahead of the goal along the goal's direction of motion, copying the goal's
   /// velocity carries the TCP further away from where the goal is heading (a hand that comes
-  /// from the side and passes the TCP: R7, 15 cm past, 3 Dec). The goal velocity is scaled
+  /// from the side and passes the TCP: R7, 15 cm past in MuJoCo). The goal velocity is scaled
   /// down to 0 over this much lead; the correction towards the goal stays.
   double ahead_band{0.0};
   /// m/s, the rule fades in over goal speeds 0 .. this (a still goal has no direction).
@@ -50,7 +50,7 @@ double stoppable_speed(double distance, double acceleration, double delay);
 /// sqrt(2 a (d - d0 / 2)): continuous and with a continuous slope at d0, and never faster than
 /// a TCP can brake from at deceleration a before it reaches the goal. A plain proportional law
 /// with an acceleration-limited arm commands speeds the arm cannot brake from in time; it
-/// overshoots and swings around a moving goal (speed-cap tests, 22 Nov). This is the
+/// overshoots and swings around a moving goal (seen in the speed-cap tests). This is the
 /// "square-root controller" of acceleration-limited position loops.
 double approach_speed(double distance, const FollowGains & gains);
 

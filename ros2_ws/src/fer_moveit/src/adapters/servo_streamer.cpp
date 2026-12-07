@@ -287,7 +287,7 @@ StreamStatus ServoStreamer::step(const Twist & twist)
   auto next =
     servo_->getNextJointState(robot_state_, moveit_servo::TwistCommand{BASE_FRAME, twist});
   // From a state outside the joint bounds Servo returns NaN for every joint while reporting no
-  // warning (22 Nov). Never send that; say what it most likely means.
+  // warning. Never send that; say what it most likely means.
   if (!next.positions.allFinite())
   {
     return {

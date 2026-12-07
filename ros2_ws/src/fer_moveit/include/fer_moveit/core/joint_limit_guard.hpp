@@ -14,7 +14,7 @@ namespace fer_moveit
 /// JointShaper (Ruckig 0.9) limits velocity, acceleration and jerk, but not position: a joint
 /// moving fast towards its limit brakes within the acceleration limit and can roll past it.
 /// MoveIt Servo then returns no valid state from there, and MoveIt refuses to plan from outside
-/// the bounds, so neither Follow nor a planned move gets the arm back (speed-cap test, 22 Nov:
+/// the bounds, so neither Follow nor a planned move gets the arm back (seen in a speed-cap test:
 /// joint 4 at -3.106 rad, limit -3.072).
 ///
 /// Per joint moving towards a bound (limit minus margin), stopping_distance() is a conservative

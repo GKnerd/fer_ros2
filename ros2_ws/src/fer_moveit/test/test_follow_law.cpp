@@ -201,7 +201,7 @@ TEST(Workspace, DoesNotContainWhatIsOutsideOnAnyAxis)
 
 TEST(Workspace, AReachLimitCutsTheBoxsFarCorners)
 {
-  // Wide box with the reach sphere of 3 Dec: low and near points are in, the far high corner
+  // Wide box with its reach sphere: low and near points are in, the far high corner
   // (unreachable with the gripper down) is out, and radius 0 means the box alone.
   const auto wide =
     Workspace::from({0.30, -0.35, 0.22}, {0.70, 0.35, 0.65}, {0.0, 0.0, 0.123}, 0.77);
@@ -467,7 +467,7 @@ TEST(FollowLaw, AheadBandLetsAnOncomingGoalComeInsteadOfRunningAway)
 
 TEST(FollowLaw, AheadBandStopsASidewaysPassFromCarryingTheTcpPast)
 {
-  // R7 at 0.85 s (3 Dec): the hand target moves in +y at 0.86 m/s and is still 9 cm short of
+  // R7 at 0.85 s: the hand target moves in +y at 0.86 m/s and is still 9 cm short of
   // the TCP in y. Without the band the TCP moves +y, further past where the hand stops; with it
   // the y velocity points back towards the goal.
   FollowGains gains;
@@ -484,7 +484,7 @@ TEST(FollowLaw, AheadBandKeepsADelayedArmFromRunningPastASidewaysReach)
   // TCP while the goal is outside, so the goal arrives at 0.6 m/s from behind the TCP. The arm
   // follows the command 0.12 s late at up to 6 m/s² per axis; gains as in the simulation
   // profile (approach 1.0, stop-safe 1.5 m/s², 0.12 s). Overshoot = how far the TCP runs past
-  // y = 0.10. This model gives 149 mm without the band; the simulation measured 148 mm (3 Dec).
+  // y = 0.10. This model gives 149 mm without the band; the simulation measured 148 mm.
   const auto run = [](const FollowGains & gains)
   {
     const double dt = 0.002, delay = 0.12, accel = 6.0;
@@ -787,7 +787,7 @@ namespace
 double overshoot_after_dropout(const VelocityFade & fade)
 {
   FollowGains gains;       // 2/s
-  gains.max_speed = 0.25;  // as when this case was measured (16 Nov); the hand is slower anyway
+  gains.max_speed = 0.25;  // as when this case was measured; the hand is slower anyway
   const double dt = 0.01;
   VelocityEstimator estimator(0.05);
   double tcp = 0.0;
