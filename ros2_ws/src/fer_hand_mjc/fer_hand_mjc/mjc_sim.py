@@ -6,18 +6,12 @@ MuJoCo plumbing of the fer_hand_mjc node, kept apart from what it simulates.
 """
 from __future__ import annotations
 
-import os
 import time
 from typing import Callable, List, Tuple
 
-from ament_index_python.packages import get_package_share_directory
+from fer_hand_mjc.paths import share_path  # noqa: F401  (kept importable from here)
 import mujoco
 import mujoco.viewer
-
-
-def share_path(*parts: str) -> str:
-    """Path inside the installed share directory of fer_hand_mjc."""
-    return os.path.join(get_package_share_directory('fer_hand_mjc'), *parts)
 
 
 class RealTimeSim:

@@ -7,6 +7,7 @@ fer_hand_mjc:
     frame_id: world               # hand_mjc.launch.py links it to the robot (parent_frame)
     publish_rate_hz: 100.0
     viewer: true                  # false: headless (no window)
+    backend: mujoco               # mujoco | kinematic (no MuJoCo, no viewer: e.g. on the Orin)
     motion: sine                  # static | sine | random | scenario; /hand_mjc/target
                                   # overrides it. sine/random: smoke tests, not a baseline
     # Handover height: the gripper, 10 cm above the hand, stays in the /motion/follow

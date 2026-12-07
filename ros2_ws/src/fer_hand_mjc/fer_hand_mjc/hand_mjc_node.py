@@ -27,12 +27,17 @@ Subscribes:
 
 Physics runs in real time (wall clock, mjc_sim.py). With viewer:=true the MuJoCo passive viewer
 shows the scene; closing it leaves the simulation running.
+
+backend: mujoco (default) or kinematic (kinematic_sim.py: no MuJoCo, no viewer; the same scene
+file, clock, timestep and motion, the pose set directly; for a computer without MuJoCo, e.g. the
+Orin).
+MuJoCo is imported only with backend mujoco.
 """
 from __future__ import annotations
 
-from fer_hand_mjc.mjc_sim import RealTimeSim, share_path
 from fer_hand_mjc.motions import HandMotion
 from fer_hand_mjc.node_main import run_node
+from fer_hand_mjc.paths import share_path
 from fer_hand_mjc.scenario.loader import resolve
 from geometry_msgs.msg import PointStamped, TransformStamped, TwistStamped
 from rclpy.node import Node
@@ -69,6 +74,7 @@ class HandMjc:
         p('scenario_file', '')
         p('seed', 0)
         p('autostart', True)
+        p('backend', 'mujoco')
 
         g = lambda name: node.get_parameter(name).value  # noqa: E731
         self._frame = g('frame_id')
@@ -100,7 +106,17 @@ class HandMjc:
             raise ValueError('publish_rate_hz must be > 0')
 
         model_path = g('model_path') or share_path('models', 'hand_scene.xml')
-        self._sim = RealTimeSim(model_path, self._set_mocap)
+        backend = g('backend')
+        if backend == 'mujoco':
+            from fer_hand_mjc.mjc_sim import RealTimeSim as Sim
+        elif backend == 'kinematic':
+            from fer_hand_mjc.kinematic_sim import KinematicSim as Sim
+            node.get_logger().warning(
+                'NON-DEFAULT (backend kinematic): no MuJoCo and no viewer; the hand pose is set '
+                'directly from the motion (same scene file, clock, timestep and motion)')
+        else:
+            raise ValueError(f"backend must be 'mujoco' or 'kinematic', not '{backend}'")
+        self._sim = Sim(model_path, self._set_mocap)
         self._body_id, self._mocap_id = self._sim.mocap_body(self._body_name)
         self._target = None
         self._set_mocap()
@@ -134,7 +150,7 @@ class HandMjc:
         else:
             motion = f"motion '{self._motion.motion}'"
         node.get_logger().info(
-            f"hand_mjc: {model_path}, body '{self._body_name}', {motion}, "
+            f"hand_mjc: {model_path} ({backend}), body '{self._body_name}', {motion}, "
             f'{rate_hz:.0f} Hz on /hand_mjc/position')
 
     def close(self) -> None:

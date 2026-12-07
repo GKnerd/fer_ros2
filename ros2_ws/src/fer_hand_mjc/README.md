@@ -124,12 +124,33 @@ ros2 run fer_hand_mjc hand_scenario_plot P1_target_change --seed 3 --out p1.png
 | `scenario/loader.py` | Scenario file → resolved scenario (all values drawn, region-checked) → motion source | node, tools |
 | `scenario/replay.py` | Recorded trajectories (`fer_hand_replay v1`) as a motion source | loader |
 | `scenario/events.py`, `cli.py` | Events (JSON); `hand_scenario_lint`, `hand_scenario_plot` | node, users |
-| `mjc_sim.py` | `RealTimeSim`: loads the scene, steps it in real time (skips ahead after a stall), optional viewer on the scene's camera, mocap body and shape lookup, clean close | this node |
+| `mjc_sim.py` | `RealTimeSim`: loads the scene, steps it in real time (skips ahead after a stall), optional viewer on the scene's camera, mocap body and shape lookup, clean close | this node (`backend: mujoco`) |
+| `kinematic_sim.py` | `KinematicSim`: the same interface without MuJoCo: reads timestep, mocap bodies and their geoms from the MJCF, same clock and stall rule, the pose set directly, no viewer | this node (`backend: kinematic`) |
+| `paths.py` | `share_path`: paths in the installed share directory; no MuJoCo | this node |
 | `node_main.py` | `run_node`: rclpy main with clean Ctrl+C handling; no MuJoCo | this node |
+
+## Backends: with or without MuJoCo
+
+The hand is a mocap body: MuJoCo only places it where the motion says. `backend` (parameter and
+launch argument) chooses who does that:
+
+| `backend` | What runs | Use |
+|---|---|---|
+| `mujoco` (default) | MuJoCo, with the viewer if `viewer: true` | the workstation |
+| `kinematic` | `kinematic_sim.py`: no MuJoCo, no viewer; the same scene file, clock (real time, steps of the scene's timestep, the same stall rule), motion and topics; the pose is set directly | a computer without MuJoCo, e.g. the Orin (its image is built with `WITH_MUJOCO=0`) |
+
+MuJoCo is imported only with `backend: mujoco`. `kinematic` logs a `NON-DEFAULT` warning at start.
+Both give the same hand: `test/test_kinematic_sim.py` runs a turning hand for 3 s through both and
+finds the same clock and the same pose (position < 1e-9 m, orientation < 1e-6 rad); it is skipped
+where MuJoCo is not installed.
+
+```bash
+ros2 launch fer_hand_mjc hand_mjc.launch.py backend:=kinematic scenario:=N1_reach_present
+```
 
 ## Requirements
 
-MuJoCo Python bindings (`pip mujoco==3.4.0`, the version of `mujoco_vendor`'s library).
+With `backend: mujoco`: MuJoCo Python bindings (`pip mujoco==3.4.0`, the version of `mujoco_vendor`'s library).
 `docker/Dockerfile` installs them when `WITH_MUJOCO=1` (the x86_64 default). In a container
 from an older image, install them once:
 
@@ -159,7 +180,7 @@ ros2 topic pub --once /hand_mjc/target geometry_msgs/msg/PointStamped \
 ```
 
 Launch arguments: `motion`, `scenario` (sets `motion: scenario`), `seed`, `autostart`,
-`hand_speed`, `viewer`, `parent_frame` (default `base`; `''` for none), `rviz` (default `false`),
+`backend` (`mujoco` | `kinematic`), `hand_speed`, `viewer`, `parent_frame` (default `base`; `''` for none), `rviz` (default `false`),
 `params_file`, `rviz_config`, `log_level`.
 Viewer: opens on the workspace (`<statistic>` in `hand_mjc_world.xml`) without its side panels
 (Tab / Shift+Tab show them); left drag rotates, right drag pans, scroll zooms; closing it leaves
@@ -170,4 +191,5 @@ axes, the TF frames and the hand.
 
 `colcon test --packages-select fer_hand_mjc` runs flake8, pep257, `test/test_motions.py` and the
 `test/test_scenario_*.py` suites (units, timeline, blocks, loader and replay; all without ROS or
-MuJoCo; 99 tests).
+MuJoCo) and `test/test_kinematic_sim.py` (the kinematic backend without MuJoCo; its comparison
+with MuJoCo runs only where MuJoCo is installed).

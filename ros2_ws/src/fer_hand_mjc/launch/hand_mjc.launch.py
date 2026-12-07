@@ -2,6 +2,7 @@
 MuJoCo hand: own simulation, hand position on /hand_mjc/position and TF world -> hand.
 
 scenario:=<name> runs a literature-based hand scenario (scenarios/*.yaml) with seed:=<n>.
+backend:=kinematic runs the hand without MuJoCo (no viewer; e.g. on the Orin).
 
 parent_frame (default base) links the hand's world frame to the robot with a static identity
 transform parent_frame -> world, so the robot side (/motion/follow, the robot RViz) sees the
@@ -31,6 +32,7 @@ def launch_setup(context, *args, **kwargs) -> List[Node]:
     scenario = LaunchConfiguration('scenario').perform(context)
     seed = LaunchConfiguration('seed').perform(context)
     autostart = LaunchConfiguration('autostart').perform(context).lower()
+    backend = LaunchConfiguration('backend').perform(context)
 
     overrides = {'viewer': viewer}
     if motion:
@@ -40,6 +42,10 @@ def launch_setup(context, *args, **kwargs) -> List[Node]:
         overrides['scenario_file'] = scenario
     if seed:
         overrides['seed'] = int(seed)
+    if backend:
+        if backend not in ('mujoco', 'kinematic'):
+            raise ValueError("backend must be 'mujoco', 'kinematic' or ''")
+        overrides['backend'] = backend
     if autostart:
         if autostart not in ('true', 'false'):
             raise ValueError("autostart must be 'true', 'false' or ''")
@@ -114,6 +120,10 @@ def generate_declared_arguments() -> List[DeclareLaunchArgument]:
             'autostart', default_value='',
             description="Scenario: 'true' starts at once, 'false' waits for /hand_mjc/start; "
                         "'' keeps params_file."),
+        DeclareLaunchArgument(
+            'backend', default_value='',
+            description='mujoco: MuJoCo simulation with viewer; kinematic: no MuJoCo, no viewer '
+                        "(the pose set directly, e.g. on the Orin); '' keeps params_file."),
         DeclareLaunchArgument(
             'hand_speed', default_value='',
             description="Hand speed in m/s; '' keeps params_file. random: random_speed; "
