@@ -280,7 +280,9 @@ TEST(JointLimitGuard, WithTheShaperRandomJumpyTargetsNeverPassABound)
         return target;
       },
       &closest);
-    EXPECT_LE(overrun, 0.0);
+    // Holds to the shaper's numerical precision, as at full speed above: at most 0.1 mrad (x86_64:
+    // 0; aarch64: 0.006 mrad, floating-point rounding), against the 120 mrad margin.
+    EXPECT_LE(overrun, 1e-4);
     EXPECT_LT(closest, 0.1);  // the random targets really did push the joints near the bounds
   }
 }
