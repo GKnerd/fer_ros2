@@ -1,0 +1,143 @@
+# fer_handover: hand estimator (Kalman filter), tracker-fault injector and handover target
+# (anticipation). Lists must be floats.
+hand_estimator:
+  ros__parameters:
+    reference_frame: base          # frame the hand pose is read and published in
+    input_frame: hand              # raw hand (hand_noisy with the fault injector)
+    output_frame: hand_filtered
+    predicted_frame: hand_predicted
+    horizon: 0.14                  # s, prediction for hand_predicted (lag compensation)
+    rate: 200.0                    # Hz, TF polling; each new sample is filtered once
+    position:
+      process_noise: 0.3           # m^2/s^3, white acceleration (constant-velocity model); tuned
+                                   # on the scenario library (N1-N4, P1, 1 mm noise)
+      measurement_noise: 0.001     # m, per axis (the fault injector's default noise)
+      initial_velocity: 1.0        # m/s, standard deviation at start
+      gate: 16.27                  # chi-square 3 DoF 99.9 %; 0 = no gate
+      max_rejections: 3            # rejected in a row -> restart (a real jump, not an outlier)
+      # Anticipation v2: imm = interacting multiple model, constant velocity + still (the velocity
+      # settles to 0 at rest; ~/motion publishes the still probability). cv = v1.
+      model: cv
+      still_position_noise: 0.0001  # m^2/s, still model: position random walk (drift ~1 cm/s^0.5)
+      still_velocity_noise: 0.01    # m/s, still model: velocity allowed per step
+      switch_rate: 2.0              # 1/s, Markov switching rate between the models
+    orientation:
+      process_noise: 0.3           # rad^2/s^3; tuned on N4 (0.5 deg noise)
+      measurement_noise: 0.0087    # rad, per axis (0.5 deg)
+      initial_velocity: 1.0        # rad/s
+      gate: 16.27
+      max_rejections: 3
+hand_faults:
+  ros__parameters:
+    reference_frame: base
+    input_frame: hand
+    output_frame: hand_noisy
+    rate: 200.0
+    position_noise: 0.001          # m, per axis (white)
+    orientation_noise: 0.0087      # rad, per axis (0.5 deg)
+    dropout_rate: 0.0              # 1/s
+    dropout_duration: 0.3          # s
+    outlier_rate: 0.0              # 1/s
+    outlier_size: 0.10             # m
+    outlier_angle: 0.5             # rad
+    seed: 0
+handover_target:
+  ros__parameters:
+    reference_frame: base
+    gripper_frame: fer_hand_tcp
+    output_frame: handover_target  # the frame Follow follows
+    pose_topic: /hand_estimator/pose
+    twist_topic: /hand_estimator/twist
+    gripper_velocity_time_constant: 0.05  # s, low-pass of the gripper velocity
+    # Offset of the goal point in the target frame: the same as the Follow goal's offset.
+    offset: [0.0, 0.0, 0.0]        # m
+    # Distance blend, d = gripper -> goal point: beyond `far` the predicted hand,
+    # below `near` the hand (held until d > far again), linear between; the weight changes at
+    # most blend_rate per s.
+    horizon: 0.14                  # s, look-ahead of the predicted hand
+    max_lead: 0.10                 # m, cap of the prediction's lead
+    near: 0.15                     # m
+    far: 0.30                      # m
+    blend_rate: 2.0                # 1/s
+    # Stop, goal point inside the box: it moves away from the base axis faster than retreat_speed,
+    # or its prediction leave_horizon ahead is outside the workspace while it moves away faster
+    # than leave_speed, for retreat_hold: the target freezes where the gripper comes to rest
+    # (gripper + its velocity x freeze_lead), the arm brakes and waits.
+    retreat_speed: 0.15            # m/s
+    retreat_hold: 0.10             # s
+    leave_horizon: 0.30            # s
+    leave_speed: 0.05              # m/s
+    workspace_min: [0.25, -0.30, 0.25]  # m, Follow's workspace box
+    workspace_max: [0.60, 0.30, 0.50]   # m
+    workspace_reach_center: [0.0, 0.0, 0.123]  # m, reach limit as Follow's follow_workspace_reach_*
+    workspace_reach_radius: 0.0                # m, <= 0: off (0.77 with the wide box)
+    freeze_lead: 0.10              # s
+    # Release: stopped and the goal point more than release_margin outside the box: track the
+    # live hand again (Follow holds the arm while the goal is outside). The box must not be
+    # smaller than Follow's follow_workspace_min/max.
+    release_margin: 0.02           # m
+    # Resume: goal point inside and no more than resume_distance further from the base axis than
+    # its closest in the streak (holds still or comes back),
+    # for resume_hold: the target glides back to the live one at resume_rate (fraction per s).
+    resume_distance: 0.01          # m
+    resume_hold: 0.30              # s
+    resume_rate: 2.0               # 1/s
+    # Anticipation v2 (core/target_provider). Every value below keeps v1;
+    # config/anticipation_v2.yaml turns them on. motion_topic: the estimator's still probability
+    # (IMM only).
+    motion_topic: /hand_estimator/motion
+    reach_horizon: false           # look-ahead = delay + distance / reach_speed (<= horizon_max)
+    delay: 0.14                    # s
+    reach_speed: 0.5               # m/s
+    horizon_max: 0.6               # s
+    cv_horizon_max: 10.0           # s, cap of the constant-velocity look-ahead (v2: 0.15)
+    gate_speed_low: 0.0            # m/s, certainty gate ramp on the hand speed (0/0 = off)
+    gate_speed_high: 0.0           # m/s
+    gate_uncertainty: 0.0          # k of |lead|^2 / (|lead|^2 + k tau^2 tr(Sigma_v)); 0 = off
+    use_still_probability: false   # lead x (1 - still probability)
+    reach_prediction: false        # predicted end of the reach (minimum-jerk fit) blended in
+    reach_prediction_near: false   # the predicted end also when near (the distance blend weights only the rest)
+    reach:
+      speed_window: 0.1            # s, speeds from positions over this window
+      onset_speed: 0.15            # m/s
+      stop_speed: 0.05             # m/s
+      stop_hold: 0.2               # s
+      min_duration: 0.3            # s, fit range of the reach duration
+      max_duration: 2.5            # s
+      min_progress: 0.5            # fraction of the reach before a prediction counts
+      full_progress: 0.75          # full confidence from here
+      max_residual: 0.05           # relative RMS residual of the fit
+      max_distance: 1.0            # m
+    standoff: 0.0                  # m, the lead stops this short of the predicted point
+    clip_to_workspace: false       # the predicted goal point stays inside the box
+    clip_margin: 0.01              # m
+    target_max_speed: 0.0          # m/s, smoothing of lead changes and jumps (0 = off)
+    target_max_acceleration: 0.0   # m/s^2
+    # Stop rules' reference: base = away from the base axis (v1; a crossing in front
+    # of the robot is mistaken for a retreat past the centre); reach_start = along the robot ->
+    # person direction estimated from where the last reach from outside the box began; person =
+    # along the fixed person_direction.
+    retreat_reference: base
+    person_direction: [1.0, 0.0, 0.0]   # robot -> person (x, y used)
+handover_settled:
+  ros__parameters:
+    # Success ("settled"): gripper within max_distance of the hand's goal point (hand + offset) and
+    # the hand moved at most max_motion within hold, for hold (from recorded simulation runs:
+    # 10 mm / 15 mm / 0.3 s; tune by a sweep). Measured to the filtered hand,
+    # not to Follow's target (frozen during a withdraw).
+    reference_frame: base
+    gripper_frame: fer_hand_tcp
+    pose_topic: /hand_estimator/pose
+    offset: [0.0, 0.0, 0.0]        # m, the Follow goal's offset
+    max_distance: 0.010            # m
+    max_motion: 0.015              # m
+    hold: 0.30                     # s
+    # auto: settled -> release signal; manual: the release signal comes from outside (the
+    # injectable black-box signal): ros2 topic pub --once /handover/release
+    # std_msgs/msg/Header "{frame_id: manual}"
+    release_source: auto
+    release_topic: /handover/release
+    # At most one release per handover. After a release the node re-arms by itself once the gripper
+    # is more than rearm_distance from the hand's goal point (the person took the object and left,
+    # or the arm went home); ~/reset re-arms at once. 0 = only ~/reset.
+    rearm_distance: 0.10           # m, 0 or > max_distance

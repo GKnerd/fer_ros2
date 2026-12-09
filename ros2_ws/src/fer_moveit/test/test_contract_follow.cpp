@@ -1,0 +1,505 @@
+// Contract of /motion/follow: the real MotionServer with a FakeStreamer (no Servo, no arm).
+// The TCP sits still at (0.3, 0, 0.5) in base; the static target "goal" is 10 cm ahead in x,
+// "high" is above the workspace (default box z <= 0.50). follow_halt_timeout is 0.3 s; the
+// stall watchdog ends a goal that commands a motion after 1.3 s (contract_fixture.hpp).
+
+#include <gtest/gtest.h>
+
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <future>
+#include <memory>
+#include <string>
+#include <thread>
+
+#include "contract_fixture.hpp"
+#include "fer_interfaces/action/follow.hpp"
+#include "tf2_ros/buffer.hpp"
+#include "tf2_ros/transform_listener.hpp"
+
+namespace fer_moveit
+{
+
+using fer_interfaces::action::Follow;
+
+class FollowContract : public Contract
+{
+protected:
+  /// \param with_streamer false: the server gets no streamer factory.
+  /// \param approach      the streamer's (= its shaping profile's) approach acceleration, m/s².
+  /// \param stop          the streamer's stop acceleration, m/s² (and rad/s²).
+  void start_follow(
+    bool with_streamer = true, uint8_t start_error = 0, double approach = 0.0, double stop = 0.0)
+  {
+    if (with_streamer)
+    {
+      make_streamer_ = [this, start_error, approach, stop]
+      {
+        auto streamer = std::make_unique<FakeStreamer>(start_error, approach, stop);
+        streamer_ = streamer.get();
+        return streamer;
+      };
+    }
+    ASSERT_NO_FATAL_FAILURE(start());
+    frames_ = std::make_shared<tf2_ros::StaticTransformBroadcaster>(fakes_);
+    frames_->sendTransform(
+      {frame(fakes_, "fer_hand_tcp", 0.3, 0.0, 0.5),
+       frame(fakes_, "goal", 0.4, 0.0, 0.5, goal_yaw_), frame(fakes_, "high", 0.4, 0.0, 0.9)});
+    tf_buffer_ = std::make_shared<tf2_ros::Buffer>(fakes_->get_clock());
+    tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
+    ASSERT_TRUE(wait_until([this] { return can_see("fer_hand_tcp") && can_see("goal"); }));
+    std::this_thread::sleep_for(200ms);  // the server's listener gets the same messages
+    follow_client_ = rclcpp_action::create_client<Follow>(fakes_, "/motion/follow");
+    ASSERT_TRUE(follow_client_->wait_for_action_server(5s));
+  }
+
+  bool can_see(const std::string & child)
+  {
+    return tf_buffer_->canTransform("base", child, tf2::TimePointZero);
+  }
+
+  double x_of(const std::string & child)
+  {
+    return tf_buffer_->lookupTransform("base", child, tf2::TimePointZero).transform.translation.x;
+  }
+
+  /// Turn of \p child about z in base (rad), as MovingFrame turns it.
+  double yaw_of(const std::string & child)
+  {
+    const auto q =
+      tf_buffer_->lookupTransform("base", child, tf2::TimePointZero).transform.rotation;
+    return 2.0 * std::atan2(q.z, q.w);
+  }
+
+  Follow::Goal follow_goal(const std::string & frame_id = "goal")
+  {
+    Follow::Goal goal;
+    goal.target_frame = frame_id;
+    goal.speed_scaling = 0.5;
+    return goal;
+  }
+
+  /// Send \p goal; the latest feedback distance goes to distance_.
+  rclcpp_action::ClientGoalHandle<Follow>::SharedPtr send_follow(const Follow::Goal & goal)
+  {
+    rclcpp_action::Client<Follow>::SendGoalOptions options;
+    options.feedback_callback = [this](
+                                  rclcpp_action::ClientGoalHandle<Follow>::SharedPtr,
+                                  const std::shared_ptr<const Follow::Feedback> feedback)
+    { distance_ = feedback->distance; };
+    auto future = follow_client_->async_send_goal(goal, options);
+    EXPECT_TRUE(wait(future));
+    auto handle = future.get();
+    EXPECT_TRUE(handle);
+    return handle;
+  }
+
+  bool streaming(int steps)
+  {
+    return wait_until(
+      [this, steps]
+      {
+        const auto * s = streamer_.load();
+        return s && s->steps.load() > steps;
+      });
+  }
+
+  int starts() const
+  {
+    const auto * s = streamer_.load();
+    return s ? s->starts.load() : 0;
+  }
+  int halts() const
+  {
+    const auto * s = streamer_.load();
+    return s ? s->halts.load() : 0;
+  }
+
+  double goal_yaw_{0.0};
+  std::atomic<FakeStreamer *> streamer_{nullptr};  // owned by the server
+  std::atomic<float> distance_{-1.0f};
+  std::shared_ptr<tf2_ros::StaticTransformBroadcaster> frames_;
+  std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
+  std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
+  rclcpp_action::Client<Follow>::SharedPtr follow_client_;
+};
+
+TEST_F(FollowContract, InvalidGoalsAreRejectedBeforeTheArmMoves)
+{
+  start_follow();
+  auto bad_speed = follow_goal();
+  bad_speed.speed_scaling = 1.5;
+  auto no_frame = follow_goal("");
+  auto no_timeout = follow_goal();
+  no_timeout.target_timeout = 0.0;
+  for (const auto & goal : {bad_speed, no_frame, no_timeout})
+  {
+    const auto result = run<Follow>(follow_client_, goal);
+    EXPECT_EQ(result.code, rclcpp_action::ResultCode::ABORTED);
+    EXPECT_EQ(result.result->outcome.code, Outcome::INVALID_GOAL);
+  }
+  auto unknown_mode = follow_goal();
+  unknown_mode.orientation_mode = 7;
+  EXPECT_EQ(run<Follow>(follow_client_, unknown_mode).result->outcome.code, Outcome::INVALID_GOAL);
+  auto cone = follow_goal();
+  cone.orientation_mode = Follow::Goal::ORIENTATION_CONE;
+  EXPECT_EQ(run<Follow>(follow_client_, cone).result->outcome.code, Outcome::UNSUPPORTED);
+  EXPECT_EQ(starts(), 0);
+}
+
+TEST_F(FollowContract, WithoutStreamerFollowIsUnsupported)
+{
+  start_follow(false);
+  EXPECT_EQ(run<Follow>(follow_client_, follow_goal()).result->outcome.code, Outcome::UNSUPPORTED);
+}
+
+TEST_F(FollowContract, UnknownTargetIsNotFoundWithoutMoving)
+{
+  start_follow();
+  const auto result = run<Follow>(follow_client_, follow_goal("nowhere"));
+  EXPECT_EQ(result.code, rclcpp_action::ResultCode::ABORTED);
+  EXPECT_EQ(result.result->outcome.code, Outcome::NOT_FOUND);
+  EXPECT_EQ(starts(), 0);
+  EXPECT_EQ(halts(), 0);
+}
+
+TEST_F(FollowContract, StreamThatCannotStartEndsWithItsErrorWithoutBraking)
+{
+  start_follow(true, Outcome::TIMEOUT);
+  EXPECT_EQ(run<Follow>(follow_client_, follow_goal()).result->outcome.code, Outcome::TIMEOUT);
+  EXPECT_EQ(halts(), 0);  // never commanded, so nothing to stop
+}
+
+TEST_F(FollowContract, StreamsTowardsTheTargetUntilCancelled)
+{
+  start_follow();
+  auto handle = send_follow(follow_goal());
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(20));
+
+  // 10 cm behind in x, gain 2/s: 0.2 m/s; no TCP speed cap by default. speed_scaling 0.5 goes to
+  // the streamer as the fraction of the joint velocity limits.
+  const auto twist = streamer_.load()->last_twist();
+  EXPECT_NEAR(twist(0), 0.2, 1e-6);
+  EXPECT_DOUBLE_EQ(streamer_.load()->last_velocity_scaling.load(), 0.5);
+  EXPECT_NEAR(twist(1), 0.0, 1e-6);
+  EXPECT_NEAR(twist(2), 0.0, 1e-6);
+  EXPECT_NEAR(twist.tail<3>().norm(), 0.0, 1e-6);  // orientation held
+  ASSERT_TRUE(wait_until([this] { return distance_.load() >= 0.0f; }));
+  EXPECT_NEAR(distance_.load(), 0.1, 1e-4);
+
+  follow_client_->async_cancel_goal(handle);
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().code, rclcpp_action::ResultCode::CANCELED);
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::CANCELLED);
+  EXPECT_EQ(starts(), 1);
+  EXPECT_GE(halts(), 1);
+}
+
+TEST_F(FollowContract, ApproachAccelerationComesFromTheStreamersProfile)
+{
+  // follow_approach_acceleration is not set (default -1): the streamer's profile decides. With
+  // 0.1 m/s² and the goal 10 cm away: d0 = a / gain² = 2.5 cm, so sqrt(2 a (d - d0 / 2)) =
+  // sqrt(0.0175) = 0.132 m/s instead of the plain 2/s * 0.1 m = 0.2 m/s.
+  start_follow(true, 0, 0.1);
+  auto goal = follow_goal();
+  goal.speed_scaling = 1.0;
+  auto handle = send_follow(goal);
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(20));
+  EXPECT_NEAR(streamer_.load()->last_twist()(0), std::sqrt(0.0175), 1e-6);
+  EXPECT_DOUBLE_EQ(streamer_.load()->last_velocity_scaling.load(), 1.0);
+  follow_client_->async_cancel_goal(handle);
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::CANCELLED);
+}
+
+TEST_F(FollowContract, StopSafeComesFromTheStreamersProfile)
+{
+  // follow_stop_acceleration / _rotation_ are not set (default -1): the streamer's profile
+  // decides; follow_stop_delay defaults to 0.12 s. With 0.1 m/s² and the goal 10 cm away the TCP
+  // may move at most 0.1 (-0.12 + sqrt(0.0144 + 2)) = 0.1299 m/s towards it (it can still stop
+  // in time), instead of the plain 2/s * 0.1 m = 0.2 m/s.
+  start_follow(true, 0, 0.0, 0.1);
+  auto goal = follow_goal();
+  goal.speed_scaling = 1.0;
+  auto handle = send_follow(goal);
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(20));
+  EXPECT_NEAR(streamer_.load()->last_twist()(0), 0.1 * (-0.12 + std::sqrt(0.0144 + 2.0)), 1e-6);
+  follow_client_->async_cancel_goal(handle);
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::CANCELLED);
+}
+
+TEST_F(FollowContract, OffsetIsInTheTargetFrameAndTheOrientationIsHeld)
+{
+  goal_yaw_ = M_PI / 2.0;  // target turned 90 deg about z: its x axis is base y
+  start_follow();
+  auto goal = follow_goal();
+  goal.speed_scaling = 1.0;
+  goal.offset.position.x = -0.1;  // 10 cm behind the target, in the target's frame
+  auto handle = send_follow(goal);
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(20));
+
+  // Goal (0.4, -0.1, 0.5), TCP (0.3, 0, 0.5): error (0.1, -0.1), gain 2 -> (0.2, -0.2) m/s.
+  const auto twist = streamer_.load()->last_twist();
+  EXPECT_NEAR(twist(0), 0.2, 1e-6);
+  EXPECT_NEAR(twist(1), -0.2, 1e-6);
+  EXPECT_NEAR(twist.tail<3>().norm(), 0.0, 1e-6);  // the target is turned, the TCP is not
+
+  follow_client_->async_cancel_goal(handle);
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::CANCELLED);
+}
+
+TEST_F(FollowContract, HoldIgnoresATurningTarget)
+{
+  // The hand turns about z at 1 rad/s, 10 cm ahead of the still TCP. HOLD takes the offset in
+  // the hand's frame of the goal start, so the goal stays put however far the hand turns: the
+  // command does not change, and nothing angular is commanded. (The old position-only Follow
+  // took the offset in the hand's frame of now: its goal circled the hand, ~0.2 m/s of change
+  // in the command over the 17° turn below.)
+  start_follow();
+  MovingFrame hand(fakes_, frame(fakes_, "hand", 0.4, 0.0, 0.5), 0.0, 1.0);
+  ASSERT_TRUE(wait_until([this] { return can_see("hand"); }));
+  auto goal = follow_goal("hand");
+  goal.speed_scaling = 1.0;
+  goal.offset.position.x = -0.1;  // about onto the TCP (the hand has turned a little already)
+  auto handle = send_follow(goal);
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(20));
+
+  const auto first = streamer_.load()->last_twist();
+  const double yaw_first = yaw_of("hand");
+  std::this_thread::sleep_for(300ms);
+  const auto later = streamer_.load()->last_twist();
+  EXPECT_GT(yaw_of("hand") - yaw_first, 0.25);  // the hand did turn
+  EXPECT_NEAR((later - first).norm(), 0.0, 1e-6);
+  EXPECT_NEAR(later.tail<3>().norm(), 0.0, 1e-9);
+  EXPECT_LT(later.head<3>().norm(), 0.03);  // only the small start offset, below stall min_speed
+  follow_client_->async_cancel_goal(handle);
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::CANCELLED);
+}
+
+TEST_F(FollowContract, FullTurnsWithTheTargetWithItsTurnRateFedForward)
+{
+  // The hand at the still TCP, turning about z at 0.5 rad/s: FULL commands the turn rate plus
+  // 2/s times the angle the (fake, still) TCP is behind, about z only; nothing linear.
+  start_follow();
+  MovingFrame hand(fakes_, frame(fakes_, "hand", 0.3, 0.0, 0.5), 0.0, 0.5);
+  ASSERT_TRUE(wait_until([this] { return can_see("hand"); }));
+  auto goal = follow_goal("hand");
+  goal.speed_scaling = 1.0;
+  goal.orientation_mode = Follow::Goal::ORIENTATION_FULL;
+  auto handle = send_follow(goal);
+  auto result = follow_client_->async_get_result(handle);
+  const double yaw_at_start = yaw_of("hand");
+  ASSERT_TRUE(streaming(40));  // >= 0.4 s: the turn-rate estimate has settled (0.05 s low-pass)
+
+  const auto twist = streamer_.load()->last_twist();
+  const double behind = yaw_of("hand") - yaw_at_start;  // the TCP has not turned at all
+  EXPECT_GT(behind, 0.1);
+  EXPECT_NEAR(twist(5) - 2.0 * behind, 0.5, 0.1);
+  EXPECT_NEAR(twist.head<5>().norm(), 0.0, 1e-3);
+
+  follow_client_->async_cancel_goal(handle);
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::CANCELLED);
+}
+
+TEST_F(FollowContract, TargetThatStopsUpdatingIsNotFoundAndTheArmStops)
+{
+  start_follow();
+  MovingFrame hand(fakes_, frame(fakes_, "hand", 0.4, 0.0, 0.5));
+  ASSERT_TRUE(wait_until([this] { return can_see("hand"); }));
+  auto goal = follow_goal("hand");
+  goal.target_timeout = 0.3;
+  auto handle = send_follow(goal);
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(10));
+
+  hand.freeze();
+  const auto frozen_at = std::chrono::steady_clock::now();
+  ASSERT_TRUE(wait(result));
+  EXPECT_GE(std::chrono::steady_clock::now() - frozen_at, 250ms);
+  EXPECT_EQ(result.get().code, rclcpp_action::ResultCode::ABORTED);
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::NOT_FOUND);
+  EXPECT_NE(result.get().result->outcome.message.find("not updated"), std::string::npos);
+  EXPECT_GE(halts(), 1);
+}
+
+TEST_F(FollowContract, TargetVelocityIsFedForwardOnlyWhileTheTargetIsFresh)
+{
+  start_follow();
+  // 3 cm ahead of the still TCP, moving away at 0.05 m/s: command = 0.05 + 2/s * error, below
+  // the cap. Fast enough to finish before the stall watchdog (1.3 s) ends the goal.
+  MovingFrame hand(fakes_, frame(fakes_, "hand", 0.33, 0.0, 0.5), 0.05);
+  ASSERT_TRUE(wait_until([this] { return can_see("hand"); }));
+  auto goal = follow_goal("hand");
+  goal.speed_scaling = 1.0;
+  goal.target_timeout = 1.0;
+  auto handle = send_follow(goal);
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(30));  // >= 0.3 s: the velocity estimate has settled (0.05 s low-pass)
+
+  // Fresh: the commanded speed is the feedforward 0.05 on top of the position term.
+  const double fresh = streamer_.load()->last_twist()(0) - 2.0 * (x_of("hand") - 0.3);
+  EXPECT_NEAR(fresh, 0.05, 0.01);
+
+  hand.freeze();
+  std::this_thread::sleep_for(250ms);  // > follow_velocity_hold + fade (0.1 s), < target_timeout
+  ASSERT_EQ(result.wait_for(0s), std::future_status::timeout);  // still following
+  // Stale: only the position term towards the last sample is left.
+  const double stale = streamer_.load()->last_twist()(0) - 2.0 * (x_of("hand") - 0.3);
+  EXPECT_NEAR(stale, 0.0, 1e-3);
+
+  follow_client_->async_cancel_goal(handle);
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::CANCELLED);
+}
+
+TEST_F(FollowContract, InvalidStreamIsExecutionFailedAndTheArmStops)
+{
+  start_follow();
+  auto handle = send_follow(follow_goal());
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(5));
+  streamer_.load()->step_code = StreamStatus::Code::INVALID;
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::EXECUTION_FAILED);
+  EXPECT_GE(halts(), 1);
+}
+
+TEST_F(FollowContract, GoalOutsideTheWorkspaceFromTheStartHoldsTheArm)
+{
+  start_follow();
+  auto handle = send_follow(follow_goal("high"));
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(20));
+
+  // (0.4, 0, 0.9) is above the box (z <= 0.50): the TCP holds where it started.
+  EXPECT_NEAR(streamer_.load()->last_twist().norm(), 0.0, 1e-6);
+  // The feedback is the distance to the real goal, so it shows the goal is out of reach.
+  ASSERT_TRUE(wait_until([this] { return distance_.load() >= 0.0f; }));
+  EXPECT_NEAR(distance_.load(), std::hypot(0.1, 0.4), 1e-4);
+
+  follow_client_->async_cancel_goal(handle);
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::CANCELLED);
+}
+
+TEST_F(FollowContract, GoalThatLeavesTheWorkspaceIsHeldWhereItLeft)
+{
+  start_follow();
+  auto goal = follow_goal();
+  goal.speed_scaling = 1.0;
+  auto handle = send_follow(goal);
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(20));
+  EXPECT_NEAR(streamer_.load()->last_twist()(0), 0.2, 1e-6);  // 2/s * 0.1 m to (0.4, 0, 0.5)
+
+  // The target jumps to (0.5, 0, 0.9), above the box. Sliding along the wall would aim at
+  // (0.5, 0, 0.5) (0.25 m/s after the cap); holding keeps aiming at (0.4, 0, 0.5).
+  frames_->sendTransform(frame(fakes_, "goal", 0.5, 0.0, 0.9));
+  ASSERT_TRUE(wait_until([this] { return distance_.load() > 0.4f; }));
+  ASSERT_TRUE(streaming(streamer_.load()->steps.load() + 5));
+  const auto twist = streamer_.load()->last_twist();
+  EXPECT_NEAR(twist(0), 0.2, 1e-6);
+  EXPECT_NEAR(twist(2), 0.0, 1e-6);
+
+  follow_client_->async_cancel_goal(handle);
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::CANCELLED);
+}
+
+TEST_F(FollowContract, StreamHaltedTooLongIsUnreachableAndTheArmStops)
+{
+  start_follow();
+  auto handle = send_follow(follow_goal());
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(5));
+  streamer_.load()->step_code = StreamStatus::Code::HALTED;
+  const auto halted_at = std::chrono::steady_clock::now();
+  ASSERT_TRUE(wait(result));
+  EXPECT_GE(std::chrono::steady_clock::now() - halted_at, 250ms);
+  EXPECT_EQ(result.get().code, rclcpp_action::ResultCode::ABORTED);
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::UNREACHABLE);
+  EXPECT_NE(result.get().result->outcome.message.find("halted"), std::string::npos);
+  EXPECT_GE(halts(), 1);
+}
+
+TEST_F(FollowContract, ShortHaltIsRiddenOut)
+{
+  start_follow();
+  auto handle = send_follow(follow_goal());
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(5));
+  streamer_.load()->step_code = StreamStatus::Code::HALTED;
+  std::this_thread::sleep_for(100ms);
+  streamer_.load()->step_code = StreamStatus::Code::OK;
+  std::this_thread::sleep_for(500ms);                           // longer than the halt timeout
+  EXPECT_EQ(result.wait_for(0s), std::future_status::timeout);  // still following
+
+  follow_client_->async_cancel_goal(handle);
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::CANCELLED);
+}
+
+TEST_F(FollowContract, StreamThatCrawlsWithoutHaltingIsUnreachableAndTheArmStops)
+{
+  // Servo near a singularity: SLOWED in every cycle, never HALTED, so the halt watchdog does
+  // not fire. The fake TCP does not move while 0.125 m/s is commanded: the stall watchdog
+  // ends the goal after window + timeout (1.3 s here).
+  start_follow();
+  auto handle = send_follow(follow_goal());
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(5));
+  streamer_.load()->step_code = StreamStatus::Code::SLOWED;
+  const auto slowed_at = std::chrono::steady_clock::now();
+  ASSERT_TRUE(wait(result));
+  EXPECT_GE(std::chrono::steady_clock::now() - slowed_at, 1000ms);
+  EXPECT_EQ(result.get().code, rclcpp_action::ResultCode::ABORTED);
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::UNREACHABLE);
+  EXPECT_NE(result.get().result->outcome.message.find("commanded"), std::string::npos);
+  EXPECT_GE(halts(), 1);
+}
+
+TEST_F(FollowContract, TcpOnTheGoalIsNotAStall)
+{
+  // The goal is the TCP itself: nothing to command, so a TCP at rest is fine however long.
+  start_follow();
+  auto handle = send_follow(follow_goal("fer_hand_tcp"));
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(5));
+  std::this_thread::sleep_for(2000ms);                          // longer than window + timeout
+  EXPECT_EQ(result.wait_for(0s), std::future_status::timeout);  // still following
+
+  follow_client_->async_cancel_goal(handle);
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::CANCELLED);
+}
+
+TEST_F(FollowContract, NewGoalReplacesFollow)
+{
+  start_follow();
+  move_group_fake_->trajectory_duration = 0.3;
+  auto handle = send_follow(follow_goal());
+  auto result = follow_client_->async_get_result(handle);
+  ASSERT_TRUE(streaming(5));
+
+  auto joints = send<MoveToJoints>(joints_client_, joints_goal());
+  auto joints_result = joints_client_->async_get_result(joints);
+  ASSERT_TRUE(wait(result));
+  EXPECT_EQ(result.get().code, rclcpp_action::ResultCode::ABORTED);
+  EXPECT_EQ(result.get().result->outcome.code, Outcome::CANCELLED);
+  EXPECT_EQ(result.get().result->outcome.message, "replaced by a newer goal");
+  EXPECT_GE(halts(), 1);
+  ASSERT_TRUE(wait(joints_result));
+  EXPECT_EQ(joints_result.get().result->outcome.code, Outcome::OK);
+}
+
+}  // namespace fer_moveit

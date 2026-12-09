@@ -69,6 +69,11 @@ protected:
       {"move_group_timeout", 1.5},
       {"rest_timeout", 2.0},
       {"startup_timeout", 10.0},
+      {"follow_halt_timeout", 0.3},
+      // The fake TCP never moves, so the stall watchdog ends every Follow goal that commands a
+      // motion after window + timeout = 1.3 s; every other Follow test ends well before that.
+      {"follow_stall_window", 0.5},
+      {"follow_stall_timeout", 0.8},
     });
     node_ = std::make_shared<rclcpp::Node>("fer_moveit_motion_server", options);
     fakes_ = std::make_shared<rclcpp::Node>("contract_fakes");
@@ -89,8 +94,8 @@ protected:
     {
       robot_mode_ = std::make_unique<RobotModeMonitor>(node_, group_);
     }
-    server_ =
-      std::make_unique<MotionServer>(node_, *world_model_, *move_group_, robot_mode_.get(), group_);
+    server_ = std::make_unique<MotionServer>(
+      node_, *world_model_, *move_group_, robot_mode_.get(), group_, make_streamer_);
 
     pose_client_ = rclcpp_action::create_client<MoveToPose>(fakes_, "/motion/move_to_pose");
     joints_client_ = rclcpp_action::create_client<MoveToJoints>(fakes_, "/motion/move_to_joints");
@@ -187,6 +192,7 @@ protected:
   std::unique_ptr<MoveGroupClient> move_group_;
   std::unique_ptr<RobotModeMonitor> robot_mode_;
   std::unique_ptr<MotionServer> server_;
+  MotionServer::StreamerFactory make_streamer_;  // empty: /motion/follow is UNSUPPORTED
   rclcpp_action::Client<MoveToPose>::SharedPtr pose_client_;
   rclcpp_action::Client<MoveToJoints>::SharedPtr joints_client_;
   rclcpp::Client<CheckReachable>::SharedPtr reachable_client_;

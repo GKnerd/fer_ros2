@@ -9,10 +9,14 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
+#include "fer_interfaces/msg/outcome.hpp"
 #include "fer_interfaces/msg/world_object.hpp"
 #include "fer_interfaces/srv/query_objects.hpp"
+#include "fer_moveit/adapters/cartesian_streamer.hpp"
+#include "fer_moveit/core/checks.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "moveit_msgs/action/execute_trajectory.hpp"
 #include "moveit_msgs/action/move_group.hpp"
@@ -26,6 +30,7 @@
 #include "sensor_msgs/msg/joint_state.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "tf2_ros/static_transform_broadcaster.hpp"
+#include "tf2_ros/transform_broadcaster.hpp"
 
 namespace fer_moveit
 {
@@ -384,6 +389,126 @@ inline std::shared_ptr<tf2_ros::StaticTransformBroadcaster> camera_frame(
   broadcaster->sendTransform(transform);
   return broadcaster;
 }
+
+/// Pose of \p child in base, turned by \p yaw about z.
+inline geometry_msgs::msg::TransformStamped frame(
+  const rclcpp::Node::SharedPtr & node, const std::string & child, double x, double y, double z,
+  double yaw = 0.0)
+{
+  geometry_msgs::msg::TransformStamped transform;
+  transform.header.stamp = node->now();
+  transform.header.frame_id = "base";
+  transform.child_frame_id = child;
+  transform.transform.translation.x = x;
+  transform.transform.translation.y = y;
+  transform.transform.translation.z = z;
+  transform.transform.rotation.z = std::sin(yaw / 2.0);
+  transform.transform.rotation.w = std::cos(yaw / 2.0);
+  return transform;
+}
+
+/// A frame republished at 100 Hz with fresh stamps, like a tracker; freeze() stops it.
+/// With \p velocity_x (m/s) it moves along x from where \p transform puts it; with \p yaw_rate
+/// (rad/s) it turns about z from no turn (the yaw of \p transform is replaced).
+class MovingFrame
+{
+public:
+  MovingFrame(
+    const rclcpp::Node::SharedPtr & node, geometry_msgs::msg::TransformStamped transform,
+    double velocity_x = 0.0, double yaw_rate = 0.0)
+  : transform_(std::move(transform)),
+    broadcaster_(std::make_shared<tf2_ros::TransformBroadcaster>(node))
+  {
+    const double x0 = transform_.transform.translation.x;
+    const rclcpp::Time t0 = node->now();
+    timer_ = node->create_wall_timer(
+      std::chrono::milliseconds(10),
+      [this, node, x0, t0, velocity_x, yaw_rate]
+      {
+        transform_.header.stamp = node->now();
+        const double t = (rclcpp::Time(transform_.header.stamp) - t0).seconds();
+        transform_.transform.translation.x = x0 + velocity_x * t;
+        if (yaw_rate != 0.0)
+        {
+          transform_.transform.rotation.z = std::sin(0.5 * yaw_rate * t);
+          transform_.transform.rotation.w = std::cos(0.5 * yaw_rate * t);
+        }
+        broadcaster_->sendTransform(transform_);
+      });
+  }
+
+  void freeze() { timer_->cancel(); }
+
+private:
+  geometry_msgs::msg::TransformStamped transform_;
+  std::shared_ptr<tf2_ros::TransformBroadcaster> broadcaster_;
+  rclcpp::TimerBase::SharedPtr timer_;
+};
+
+/// CartesianStreamer that only records what it is told: no Servo, no arm.
+class FakeStreamer : public CartesianStreamer
+{
+public:
+  /// \param start_error 0: start() succeeds; else start() throws MotionError with this code.
+  /// \param approach    what approach_acceleration() reports (m/s², 0 = none).
+  /// \param stop        what stop_acceleration() and stop_rotation_acceleration() report (m/s²,
+  ///                    rad/s², 0 = none).
+  explicit FakeStreamer(uint8_t start_error = 0, double approach = 0.0, double stop = 0.0)
+  : start_error_(start_error), approach_(approach), stop_(stop)
+  {
+  }
+
+  double period() const override { return 0.01; }
+
+  void start(double velocity_scaling) override
+  {
+    if (start_error_ != 0)
+    {
+      throw MotionError(start_error_, "fake streamer cannot start");
+    }
+    last_velocity_scaling = velocity_scaling;
+    ++starts;
+  }
+
+  double approach_acceleration() const override { return approach_; }
+  double stop_acceleration() const override { return stop_; }
+  double stop_rotation_acceleration() const override { return stop_; }
+
+  StreamStatus step(const Twist & twist) override
+  {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      last_twist_ = twist;
+    }
+    ++steps;
+    return {step_code.load(), "fake stream"};
+  }
+
+  bool halt() override
+  {
+    ++halts;
+    return true;
+  }
+
+  Twist last_twist()
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return last_twist_;
+  }
+
+  std::atomic<int> starts{0};
+  std::atomic<int> steps{0};
+  std::atomic<int> halts{0};
+  std::atomic<StreamStatus::Code> step_code{StreamStatus::Code::OK};
+  std::atomic<double> last_velocity_scaling{0.0};  // of the last start()
+
+private:
+  uint8_t start_error_;
+  double approach_;
+  double stop_;
+  std::mutex mutex_;
+  Twist last_twist_{Twist::Zero()};
+};
 
 }  // namespace fer_moveit
 

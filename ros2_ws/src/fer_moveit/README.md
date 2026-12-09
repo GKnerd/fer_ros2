@@ -13,7 +13,8 @@ gripper loading.
 
 It also holds the MoveIt motion server of the FER platform,
 `fer_moveit_motion_server`, which serves the motion part of `fer_interfaces` through
-`move_group` (see [Motion server](#motion-server)).
+`move_group`, and `/motion/follow` through MoveIt Servo (see [Motion server](#motion-server)
+and [Follow](#follow-motionfollow)).
 
 ## Status
 
@@ -29,9 +30,11 @@ fer_moveit/
 │                            # fer_moveit_motion_server.yaml: motion server parameters
 ├── launch/
 │   ├── fer_move_group.launch.py            # move_group + optional RViz, with declared launch args
-│   └── fer_moveit_motion_server.launch.py  # motion server
+│   ├── fer_moveit_motion_server.launch.py  # motion server
+│   ├── fer_streamer_check.launch.py        # check of the Cartesian streamer (Servo + Ruckig)
+│   └── moveit_parameters.py                # robot model + Servo parameters for in-process MoveIt
 ├── include/fer_moveit/  # motion server: core/ (no ROS), adapters/, motion_server.hpp
-├── src/                        # motion server sources and main.cpp
+├── src/                        # motion server sources, main.cpp, streamer_check.cpp
 ├── test/                       # gtests; move_group_test.launch.py runs against a real move_group
 ├── rviz/
 │   └── moveit_conf.rviz     # RViz config tailored for this package
@@ -51,8 +54,8 @@ Declared in `package.xml`:
 - `moveit_ros_move_group`, `moveit_kinematics`, `moveit_planners_ompl`,
   `pilz_industrial_motion_planner`, `moveit_simple_controller_manager`
 - motion server: `rclcpp`, `rclcpp_action`, `fer_interfaces`, `moveit_msgs`,
-  `moveit_core`, `tf2_ros`, `tf2_geometry_msgs`; `franka_msgs` for `hardware:=real`
-  only (builds without it)
+  `moveit_core`, `tf2_ros`, `tf2_geometry_msgs`; `moveit_servo` and `ruckig` for
+  `/motion/follow`; `franka_msgs` for `hardware:=real` only (builds without it)
 
 Install everything declared in the manifest with `rosdep`:
 
@@ -122,6 +125,7 @@ of `move_group`: MoveIt plans and executes, the server adds validation, the worl
 | `/motion/move_to_pose` | action `fer_interfaces/MoveToPose` |
 | `/motion/move_to_joints` | action `fer_interfaces/MoveToJoints` |
 | `/motion/check_reachable` | service `fer_interfaces/CheckReachable` |
+| `/motion/follow` | action `fer_interfaces/Follow` (see [Follow](#follow-motionfollow)) |
 
 | Used | Purpose |
 |---|---|
@@ -133,6 +137,8 @@ of `move_group`: MoveIt plans and executes, the server adds validation, the worl
 | `/trajectory_execution_event` | `"stop"` on cancel or replacement |
 | `/joint_states`, TF | wait for rest; goal pose → `base` |
 | `/franka_robot_state_broadcaster/robot_state` | robot mode (`hardware:=real`) |
+| `/effort_trajectory_controller/joint_trajectory` | Follow: one short joint trajectory every 10 ms |
+| `/monitored_planning_scene` | Follow: Servo's collision check |
 
 From goal to motion:
 
@@ -166,6 +172,142 @@ From goal to motion:
 `CheckReachable` plans each target from the previous target's end configuration and
 never executes.
 
+### Follow (`/motion/follow`)
+
+Keeps the TCP at a fixed offset from a moving TF frame (e.g. a tracked hand) until the client
+cancels. No planning: every 10 ms the server computes a TCP velocity, MoveIt Servo (run as a
+library in the server's process, `adapters/servo_streamer`) turns it into a joint step, Ruckig
+(`core/joint_shaper`) shapes it within velocity, acceleration and jerk limits, and the result
+goes to the arm's `effort_trajectory_controller` as a short joint trajectory. The same
+controller as for planned motions: no controller switch, and the same on the real FER and in
+MuJoCo.
+
+**Goal** (`fer_interfaces/Follow`):
+
+| Field | Default | Meaning |
+|---|---|---|
+| `target_frame` | – | TF frame to follow, read again every cycle (the hand, or `fer_handover`'s `hand_filtered` / `handover_target`) |
+| `offset` | identity | TCP position in `target_frame` (e.g. z 0.1 = 10 cm above the hand); its orientation is not used |
+| `orientation_mode` | `ORIENTATION_HOLD` (0) | `HOLD`: the TCP keeps its goal-start orientation and the target's turning is ignored, also for the offset (taken in the target's goal-start frame). `FULL` (1): the TCP turns as the target turns from its goal-start orientation, and the offset turns with it. `CONE` (2) → `UNSUPPORTED` (not yet); other values → `INVALID_GOAL` |
+| `cone_angle` | 0 | rad, for `CONE` only |
+| `speed_scaling` | 1.0 | (0, 1]; fraction of the shaping profile's joint velocity limits for this goal (acceleration and jerk unchanged), as for planned moves. Below 1 the whole arm is slower and the TCP can fall behind a moving hand. Ignored (warning) with profile `off` |
+| `target_timeout` | 0.5 s | target not updated this long → `NOT_FOUND` |
+
+**Feedback:** `distance`, TCP to its goal position (m), every `follow_feedback_period`.
+
+**Each cycle:**
+
+1. Look up the target in `base`. Its own stamps decide whether a sample is new (the target may
+   run on another clock); stamp 0 = a static frame, always current.
+2. Goal (`core/follow_law` `follow_goal()`, R0 / Q0 the target / TCP orientation at goal start,
+   R the target's now): `HOLD` position target + R0 · offset, orientation Q0; `FULL` position
+   target + R · offset, orientation R · R0ᵀ · Q0. Both are the same pose at goal start, so the
+   TCP never turns at goal start, and `FULL` needs no particular hand or offset orientation.
+   **Workspace:** goal outside the box
+   `follow_workspace_min/max` (away from the arm's singular regions) → the TCP holds the last
+   goal that was inside ("goal outside the workspace, holding") and follows again once it is
+   back inside.
+3. TCP velocity v = v_goal + `follow_gain` × (goal − TCP) (`core/follow_law`), capped at
+   `follow_max_speed` only if that is set (> 0; default no cap: the joint limits of the shaping
+   profile limit the motion). With an approach acceleration a > 0 (`follow_approach_acceleration`,
+   by default the profile's `approach_acceleration`) the correction is brake-aware: gain × d near the goal, √(2a(d − d0/2)) beyond d0 = a / gain², so the TCP
+   never approaches faster than it can brake from before the goal (no overshoot with
+   acceleration-limited profiles). **Stop-safe** (`follow_stop_*`, default on with the profile's
+   `stop_acceleration` / `stop_rotation_acceleration` and a 0.12 s delay): the
+   whole command's component towards the goal is cut so the TCP could still stop before the
+   goal's current position, reaction delay included (`core/follow_law` `stoppable_speed()`);
+   likewise for the rotation. Angular velocity ω = ω_goal + `follow_rotation_gain` ×
+   (rotation TCP → goal, axis × angle), capped at `follow_max_rotation_speed` only if set. The
+   goal-point velocity v_goal (finite difference of the goal position, low-pass
+   `follow_velocity_time_constant`; with `FULL` it includes the turning offset) and, with `FULL`,
+   the target's angular velocity ω_goal (same estimate on its orientation) are fed forward only
+   while the target is fresh:
+   in full for `follow_velocity_hold`, then faded to 0 over `follow_velocity_fade`. A tracker
+   that stops sending does not carry the TCP on. **Feed-forward only behind the goal**
+   (`follow_feedforward_ahead_band` > 0, default 0 = off): v_goal is weighted by
+   `feedforward_weight()`: with a = (TCP − goal)·v_goal/|v_goal| the TCP's lead along the goal's
+   motion, weight 1 for a ≤ 0, 1 − a/band up to the band, 0 beyond; faded in over goal speeds
+   0 … `follow_feedforward_ahead_min_speed`. A hand that comes towards the TCP (e.g. enters the box
+   from the side at speed and passes the held TCP) is then met instead of copied: R7 sideways
+   overshoot 148–177 → 17–33 mm with 0.03 m, and the gripper arrives sooner in most reaches
+   (median 0.75 → 0.42 s), because the copied velocity pulled it the wrong way while the hand
+   approached. Cost: an aborted reach (W1) runs 29–37 instead of 21–30 mm past its turning point.
+   The demo launch of `fer_handover` switches it on; the server warns `NON-DEFAULT` when it is on.
+4. Servo: twist → joint step, with its collision check and singularity slow-down / stop
+   (`moveit_servo.lower_singularity_threshold`, `hard_stop_singularity_threshold`).
+5. **Posture term** (`follow_posture_gain` > 0): a null-space joint velocity
+   −k·(I − J⁺J)·(q − `follow_posture_rest`) is added. It does not move the TCP. It holds the
+   elbow of the 7-joint arm, which Servo leaves free: without it the elbow drifts a little with
+   every cycle of a periodic hand motion until Servo slows down near a singularity (sine hand:
+   after ~3 min). Not applied while Servo reports a halt.
+6. **Joint shaping** (`follow_shaping_profile`): Ruckig, velocity mode, all joints
+   time-synchronised; the 10 ms command never exceeds `follow_shaping.<profile>` (velocity,
+   acceleration, jerk per joint). `off` sends Servo's step unshaped (steps in acceleration,
+   torque-rate spikes). **Joint-limit guard** (with shaping, `core/joint_limit_guard`): Ruckig
+   has no position limits, so before it the target velocity is scaled down (as a whole, the
+   direction kept) wherever a joint could not brake before its position limit minus
+   `moveit_servo.joint_limit_margins`: its stopping distance (one period late, its current
+   acceleration turned round at the profile's jerk, braking at half the profile's acceleration,
+   then the jerk ramp out) must fit the room. Past that bound no motion further out; a joint
+   already moving towards its bound with a longer stopping distance brakes at once. Far from the limits it does nothing. Logged while it acts
+   ("joint-limit guard slows the joint command to … %"). Without it a fast hand could fold a
+   joint past its limit, where Servo returns no valid state and MoveIt cannot plan home.
+7. Publish the trajectory (stamped on a fixed 10 ms grid); log each Servo status change
+   ("follow: ...").
+
+**Outcomes** (on every end except a start failure the arm is braked to rest first, within the
+shaping limits; if it does not come to rest within `rest_timeout`: `EXECUTION_FAILED`):
+
+| Outcome | When |
+|---|---|
+| `CANCELLED` | the normal end: cancelled by the client, or replaced by a newer goal on any `/motion/*` action |
+| `INVALID_GOAL` | `speed_scaling` outside (0, 1], empty `target_frame`, `target_timeout` ≤ 0, unknown `orientation_mode` |
+| `UNSUPPORTED` | `orientation_mode` `CONE` (not yet); `hardware:=mock` (no effort controller, no streamer) |
+| `NOT_FOUND` | target frame not in TF at the start, lost, or not updated for `target_timeout` |
+| `UNREACHABLE` | **halt watchdog:** Servo reports a halt (collision, singularity, joint bound) for `follow_halt_timeout`; **stall watchdog:** over `follow_stall_window`, the TCP moves along the commanded direction at less than `follow_stall_ratio` of the commanded speed for `follow_stall_timeout` (Servo can slow down towards a singularity without ever reporting a halt). Commands below `follow_stall_min_speed` are not judged |
+| `EXECUTION_FAILED` | Servo returned an invalid state; nobody listens on the controller topic (within 2 s); the arm did not come to rest |
+| `TIMEOUT` | no current joint state at the start |
+| `ROBOT_ERROR` | real robot in reflex or user stop |
+
+A client recovers from `UNREACHABLE` with a planned move (e.g. `MoveToJoints` to the ready
+pose). Before each handover the arm should start from the same pose anyway.
+
+**Shaping profiles** in `config/fer_moveit_motion_server.yaml`:
+
+| Profile | Velocity | Acceleration | Jerk | Approach / stop-safe deceleration | Use |
+|---|---|---|---|---|---|
+| `conservative` (`follow_shaping_profile`) | `joint_limits.yaml` | `joint_limits.yaml` (datasheet / 4) | 10 × acceleration | 0.5 m/s² / 0.5 m/s², 2 rad/s² | the real FER (default there) |
+| `max_sim` | datasheet | datasheet | datasheet | 1.0 m/s² / 1.5 m/s², 6 rad/s² | MuJoCo only, fastest response |
+| `max_sim90` (`follow_shaping_profile_mujoco`) | 90 % of the datasheet | datasheet | datasheet | 1.0 m/s² / 1.5 m/s², 6 rad/s² | MuJoCo (default there); the 10 % margin covers the controller's velocity overshoot |
+| `off` | – | – | – | none (both off) | comparison only |
+
+The decelerations are what the follow law may *assume* the TCP can brake at with that profile
+(the joint limits alone do not say it: the joint accelerations reach the TCP through the arm's
+posture, and the loop reacts ~0.12 s late). Chosen in MuJoCo so that a hand stopping after a fast
+move is overshot by ≤ 20 mm / 3°: weaker values leave overshoot (`conservative` with 1.5 / 6:
+29.5 mm / 10.5°), stronger ones only add lag.
+
+MuJoCo, 10 cm target jumps (20 per run, with 0.25 m/s TCP caps): `conservative` t90 0.8 s, torque rate per
+jump median ~250 Nm/s (max 770), 0/20 jumps over 1000 Nm/s; `off` t90 0.73 s, median ~2300
+Nm/s, 18–19/20 over. Sine hand: median tracking error 6 mm.
+
+#### Check of the streamer
+
+Moves the TCP a short distance along one axis of `base` through Servo and Ruckig and stops.
+Passes if the TCP covers 80–120 % of the distance and drifts less than 1 cm on the other axes.
+Needs the stack with `effort_trajectory_controller` active; the motion server must not stream
+at the same time.
+
+```bash
+ros2 launch fer_moveit fer_streamer_check.launch.py axis:=x distance:=0.05 speed:=0.05
+```
+
+| Argument | Default | |
+|---|---|---|
+| `axis` | `x` | `x`, `y` or `z` |
+| `distance` | `0.05` | m, signed |
+| `speed` | `0.05` | m/s, > 0 |
+
 ### Launch
 
 ```bash
@@ -174,11 +316,13 @@ ros2 launch fer_moveit fer_moveit_motion_server.launch.py hardware:=mujoco
 
 | Argument | Default | Description |
 |---|---|---|
-| `hardware` | `mujoco` | `real` or `mujoco`; `use_sim_time` follows it |
+| `hardware` | `mujoco` | `real`, `mujoco` or `mock`; `use_sim_time` follows it. `mock` needs `arm_control_type:=position hand_control_type:=position` in the bringup; Follow is `UNSUPPORTED` there |
 | `log_level` | `info` | node log level |
 | `params_file` | `''` | `''` selects `config/fer_moveit_motion_server.yaml` |
 
 `move_group` must run (`fer_move_group.launch.py`) and its arm controller must be active.
+For Follow the launch file also passes the robot model (`moveit_parameters.py`) and the
+`moveit_servo` block to the node: Servo runs in its process.
 
 ### Parameters
 
@@ -188,6 +332,32 @@ ros2 launch fer_moveit fer_moveit_motion_server.launch.py hardware:=mujoco
 | `goal_position_tolerance`, `goal_orientation_tolerance` | 0.001 m, 0.01 rad | pose targets |
 | `rest_velocity`, `rest_timeout` | 0.01 rad/s, 3.0 s | at rest after a stop |
 | `tf_timeout`, `world_model_timeout`, `move_group_timeout`, `startup_timeout` | 0.2, 2.0, 7.0, 10.0 s | |
+
+Follow (`/motion/follow`):
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `follow_gain`, `follow_max_speed` | 2.0 1/s, 0 | TCP velocity = feedforward + gain × error; optional TCP speed cap in m/s, 0 = no cap |
+| `follow_rotation_gain`, `follow_max_rotation_speed` | 2.0 1/s, 0 | the same for the orientation (towards the goal orientation of `orientation_mode`); cap in rad/s, 0 = no cap |
+| `follow_approach_acceleration` | −1 | brake-aware approach: correction ≤ √(2a·d). < 0 = the active profile's `approach_acceleration`; 0 = off (plain proportional); > 0 = this value for every profile |
+| `follow_stop_acceleration`, `follow_stop_rotation_acceleration`, `follow_stop_delay` | −1, −1, 0.12 s | stop-safe: the whole command towards the goal (feed-forward included) ≤ the speed from which the TCP can still stop before the goal's current pose, v·delay + v²/(2a) ≤ distance (angle about the error axis). < 0 = the active profile's `stop_acceleration` / `stop_rotation_acceleration` (conservative 0.5 m/s² / 2 rad/s², max_sim90 1.5 / 6); 0 = off; > 0 = this value for every profile. Removes the overshoot when a fast hand stops (L1 20 cm slide: max_sim90 65 → 1 mm, conservative 114 → 0 mm; N4 46° turn: 11.6 → 1.3°). Costs lag while the hand keeps moving (sine 0.3 m/s: 19 → 36 mm); arrival after a reach unchanged |
+| `follow_velocity_time_constant` | 0.05 s | low-pass of the target velocity estimate |
+| `follow_velocity_hold`, `follow_velocity_fade` | 0.05 s, 0.05 s | feedforward in full while the newest target sample is this old, then faded to 0 |
+| `follow_feedback_period` | 0.1 s | feedback rate |
+| `follow_workspace_min`, `follow_workspace_max` | [0.25, −0.30, 0.25], [0.60, 0.30, 0.50] m | box in `base` the goal is kept in |
+| `follow_workspace_reach_center`, `follow_workspace_reach_radius` | [0, 0, 0.123] m, 0 | optional reach limit: the goal must also lie within the radius of the centre (0 = off). With the gripper down the reachable space is a dome; the wide box x 0.30–0.70, y ±0.35, z 0.22–0.65 m needs radius 0.77 |
+| `follow_feedforward_ahead_band`, `follow_feedforward_ahead_min_speed` | 0 (off), 0.05 m/s | feed-forward only behind the goal (step 3); 0.03 m tested |
+| `follow_halt_timeout` | 1.0 s | halt watchdog |
+| `follow_stall_window`, `follow_stall_min_speed`, `follow_stall_ratio`, `follow_stall_timeout` | 0.5 s, 0.03 m/s, 0.2, 1.5 s | stall watchdog |
+| `follow_shaping_profile` | `conservative` | profile name, or `off`; used on the real robot and whenever the next one does not apply |
+| `follow_shaping_profile_mujoco` | `max_sim90` | profile with `hardware:=mujoco`; '' = `follow_shaping_profile` there too |
+| `follow_shaping.<profile>.max_velocity`, `.max_acceleration`, `.max_jerk` | see the YAML | 7 values each, `fer_joint1..7` |
+| `follow_shaping.<profile>.approach_acceleration`, `.stop_acceleration`, `.stop_rotation_acceleration` | see the YAML | decelerations the follow law may assume with the profile (m/s², rad/s²); missing = 0 (off) |
+| `follow_shaping.<profile>.approach_acceleration` | conservative 0.5, max_sim / max_sim90 1.0 m/s² | TCP deceleration the brake-aware approach assumes with this profile; missing = 0 (off) |
+| `follow_posture_gain` | 1.0 1/s | posture term; 0 = off |
+| `follow_posture_max_speed` | 0.2 rad/s | cap of the posture velocity (norm) |
+| `follow_posture_rest` | the ready pose | 7 values, rad |
+| `moveit_servo.*` | see the YAML | Servo, run as a library. On the FER keep `publish_joint_velocities: false` (else the JTC rejects every message) and `use_smoothing: false` (else the TCP covers only ~57 % of the commanded motion); `command_out_topic` = the effort JTC; singularity thresholds 17 / 30; `scale.linear` / `scale.rotational` 0 = Servo does not cap the TCP speed (was 0.25 m/s / 0.8 rad/s) |
 
 Fixed in the code, since they change only with the robot or the planner choice: group
 `fer_arm`, TCP `fer_hand_tcp`, hand links, arm joints, frame `base`, pipelines `ompl` and
@@ -201,8 +371,12 @@ colcon test --packages-select fer_moveit
 colcon test-result --verbose
 ```
 
-`test_checks` covers the core; `test_contract` runs the server against fake
-`move_group`, world model and arm; `move_group_test.launch.py` starts the real
+`test_checks` covers the core; `test_follow_law` the follow law, the watchdogs and the
+posture term; `test_joint_limit_guard` the guard (scaling, braking, never past a bound with the
+real shaper over 10 000 random cycles); `test_joint_shaper` the Ruckig shaping (limits never exceeded, synchronised
+joints, braking); `test_contract` runs the server against fake `move_group`, world model and
+arm; `test_contract_follow` runs Follow against a fake streamer and TF (outcomes, workspace,
+watchdogs, feedforward, replacement); `move_group_test.launch.py` starts the real
 `move_group` with this configuration and checks straight paths, `may_touch`, held objects,
 speed scaling, the closed-finger start state and the stop. Every test runs in its own DDS
 domain on localhost.
@@ -218,6 +392,13 @@ domain on localhost.
 - Straight lines depend on the pose: Pilz checks them against `joint_limits.yaml`, and
   `cartesian_limits.yaml` is sized for poses near `ready`. Close to a singularity even a
   slow straight line can end `NO_PATH`.
+- Follow tracks the position only; the orientation stays as at goal start.
+- Follow's workspace box is fixed by parameters, not derived from the robot's reach (the optional
+  reach sphere only cuts its corners).
+- The joint-limit guard acts only with shaping; with `follow_shaping_profile: off` Servo's own
+  joint-bound halt is the only position limit.
+- In MuJoCo the measured joint state reaches the controller in bursts, which shows up as
+  torque-rate peaks that the real robot would not have; judge torque rates on the FER.
 
 Example:
 
@@ -233,8 +414,8 @@ ros2 launch fer_moveit fer_move_group.launch.py \
 
 This package is released under the **BSD 3-Clause License** — see
 [`LICENSE`](LICENSE). The motion server (`include/`, `src/`, `test/`,
-`launch/fer_moveit_motion_server.launch.py`) is released under the **Apache License,
-Version 2.0**.
+`launch/fer_moveit_motion_server.launch.py`, `launch/fer_streamer_check.launch.py`,
+`launch/moveit_parameters.py`) is released under the **Apache License, Version 2.0**.
 
 `launch/fer_move_group.launch.py` is adapted from a Franka Robotics example
 distributed under the **Apache License, Version 2.0**, and retains its
